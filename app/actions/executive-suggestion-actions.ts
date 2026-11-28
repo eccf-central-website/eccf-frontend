@@ -6,6 +6,7 @@ import { revalidatePath } from 'next/cache'
 import { sanityPrivateClient, sanityWriteClient, patchPrivateDocument } from '@/lib/sanity'
 import { getSession } from '@/lib/dashboard/auth'
 import { sendExecutiveAppointmentEmail } from '@/lib/email/executive-appointment'
+import { ensureClerkUserForWorkerEmail } from '@/app/actions/worker-registration'
 import {
   appointmentNameMatchesWorker,
   cleanHonorifics,
@@ -296,6 +297,24 @@ function parsePositionDetails(
       kind: 'csgb',
       office: 'Prayer Coordinator',
       csgbRoleRef: csgbMatch?._id || 'csgb-role-prayer-coordinator',
+      rank: 'lead',
+    }
+  }
+
+  // Fellowship Chaplain (Senior clergy / Patron executive)
+  if (
+    combined.includes('chaplain') ||
+    combined.includes('clergy') ||
+    combined.includes('patron') ||
+    combined.includes('pastor to the exco')
+  ) {
+    const csgbMatch =
+      csgbRoles.find((r) => r.title.toLowerCase().includes('chaplain')) ||
+      csgbRoles.find((r) => r._id === 'csgb-role-chaplain')
+    return {
+      kind: 'csgb',
+      office: 'Fellowship Chaplain',
+      csgbRoleRef: csgbMatch?._id || 'csgb-role-chaplain',
       rank: 'lead',
     }
   }
@@ -612,6 +631,8 @@ export async function previewExecutiveSpreadsheet(
         status = 'warning'
         statusMessage = 'Could not auto-match position. Defaults to Ministry Team Lead.'
         warningCount++
+      } else if (isNew && posParsed.office?.toLowerCase().includes('chaplain')) {
+        statusMessage = 'Fellowship Chaplain — will be provisioned directly with executive dashboard access (no student registration required).'
       }
 
       previewRows.push({
@@ -732,7 +753,7 @@ export async function commitExecutiveImport(payload: {
 
   let imported = 0
   let matchedCount = 0
-  const createdCount = 0
+  let createdCount = 0
   let unregisteredCount = 0
   let emailsSent = 0
   let emailsSkipped = 0
@@ -922,6 +943,10 @@ export async function commitExecutiveImport(payload: {
   const workerPatches = new Map<
     string,
     { workerId: string; positions: Array<Record<string, unknown>> }
+  >()
+  const createdWorkerDocs = new Map<
+    string,
+    { _id: string; _type: string } & Record<string, unknown>
   >()
   const appointmentDocs = new Map<
     string,
@@ -1123,6 +1148,80 @@ export async function commitExecutiveImport(payload: {
         teamName: item.teamName,
         hallName: item.hall,
       })
+    } else if (
+      item.kind === 'csgb' &&
+      (Boolean(item.office?.toLowerCase().includes('chaplain')) ||
+        Boolean(item.csgbRoleRef?.includes('chaplain')) ||
+        cleanDisplayName.toLowerCase().includes('chaplain'))
+    ) {
+      // Chaplains are senior clergy / executive ministers who do NOT register as student workers.
+      // Directly provision their verified worker document and Clerk identity, and activate the appointment.
+      const nameParts = cleanDisplayName.trim().split(/\s+/)
+      const firstName = nameParts[0] || 'Fellowship'
+      const lastName = nameParts.length > 1 ? nameParts.slice(1).join(' ') : 'Chaplain'
+
+      let clerkUserId: string | undefined = undefined
+      if (targetEmail && targetEmail.includes('@')) {
+        try {
+          clerkUserId = await ensureClerkUserForWorkerEmail(targetEmail, firstName, lastName)
+        } catch (clerkErr) {
+          console.warn('[commitExecutiveImport] Could not ensure Clerk user for Chaplain:', clerkErr)
+        }
+      }
+
+      const directWorkerId = `worker_direct_${createHash('sha1')
+        .update((targetEmail || cleanDisplayName).toLowerCase().trim())
+        .digest('hex')}`
+
+      const directWorkerDoc: Record<string, unknown> = {
+        _id: directWorkerId,
+        _type: 'worker',
+        fullName: cleanDisplayName,
+        firstName,
+        lastName,
+        email: targetEmail || undefined,
+        clerkUserId: clerkUserId || undefined,
+        role: 'team_lead',
+        excoPosition: 'Fellowship Chaplain',
+        isExco: true,
+        isExcoApproved: true,
+        verificationStatus: 'verified',
+        status: 'active',
+        positions: [newPos],
+        updateLog: [
+          `Provisioned directly as Fellowship Chaplain via Executive CSV import on ${importedAt} by ${approverName} (${approverRole})`,
+        ],
+      }
+
+      createdWorkerDocs.set(
+        directWorkerId,
+        directWorkerDoc as { _id: string; _type: string } & Record<string, unknown>
+      )
+      workerIds.add(directWorkerId)
+      if (targetEmail) workerEmailsMap.set(directWorkerId, targetEmail)
+
+      // Appointment is immediately claimed & registered
+      appointmentDoc.status = 'claimed'
+      appointmentDoc.registrationStatus = 'registered'
+      appointmentDoc.claimedBy = { _type: 'reference', _ref: directWorkerId }
+      appointmentDoc.claimedAt = importedAt
+      appointmentDocs.set(deterministicAppId, {
+        _id: deterministicAppId,
+        ...appointmentDoc,
+      } as { _id: string; _type: string } & Record<string, unknown>)
+
+      matchedImports.push({
+        name: cleanDisplayName,
+        workerId: directWorkerId,
+        appointmentId: deterministicAppId,
+        email: targetEmail,
+        profileEmailKey:
+          targetEmail && targetEmail.includes('@') ? `email:${targetEmail}` : undefined,
+        profileNameKey: `name:${normalizedKey}`,
+        positionTitle: 'Fellowship Chaplain',
+        kind: 'csgb',
+        rank: 'lead',
+      })
     } else if (includeUnregistered) {
       // Reserve the role for a leader who has not registered on /register yet.
       // No placeholder worker document is created — the appointment activates
@@ -1161,6 +1260,11 @@ export async function commitExecutiveImport(payload: {
   type WriteMutation =
     | { type: 'worker'; workerId: string; positions: Array<Record<string, unknown>> }
     | {
+        type: 'createWorker'
+        documentId: string
+        doc: { _id: string; _type: string } & Record<string, unknown>
+      }
+    | {
         type: 'appointment'
         documentId: string
         doc: { _id: string; _type: string } & Record<string, unknown>
@@ -1171,6 +1275,11 @@ export async function commitExecutiveImport(payload: {
       type: 'worker' as const,
       workerId: patch.workerId,
       positions: patch.positions,
+    })),
+    ...Array.from(createdWorkerDocs.entries(), ([documentId, doc]) => ({
+      type: 'createWorker' as const,
+      documentId,
+      doc,
     })),
     ...Array.from(appointmentDocs.entries(), ([documentId, doc]) => ({
       type: 'appointment' as const,
@@ -1192,6 +1301,8 @@ export async function commitExecutiveImport(payload: {
           transaction.patch(mutation.workerId, {
             set: { positions: mutation.positions, isExcoApproved: true },
           })
+        } else if (mutation.type === 'createWorker') {
+          transaction.createOrReplace(mutation.doc)
         } else {
           transaction.createOrReplace(mutation.doc)
         }
@@ -1200,6 +1311,7 @@ export async function commitExecutiveImport(payload: {
 
       for (const mutation of chunk) {
         if (mutation.type === 'worker') writtenWorkerIds.add(mutation.workerId)
+        else if (mutation.type === 'createWorker') writtenWorkerIds.add(mutation.documentId)
         else writtenAppointmentIds.add(mutation.documentId)
       }
     } catch (batchError) {
@@ -1213,6 +1325,9 @@ export async function commitExecutiveImport(payload: {
               .set({ positions: mutation.positions, isExcoApproved: true })
               .commit()
             writtenWorkerIds.add(mutation.workerId)
+          } else if (mutation.type === 'createWorker') {
+            await sanityWriteClient.createOrReplace(mutation.doc)
+            writtenWorkerIds.add(mutation.documentId)
           } else {
             await sanityWriteClient.createOrReplace(mutation.doc)
             writtenAppointmentIds.add(mutation.documentId)
@@ -1230,6 +1345,9 @@ export async function commitExecutiveImport(payload: {
 
     imported++
     matchedCount++
+    if (createdWorkerDocs.has(entry.workerId)) {
+      createdCount++
+    }
 
     if (!writtenAppointmentIds.has(entry.appointmentId)) {
       skipped.push(`${entry.name}: Position saved, but the appointment record could not be linked.`)

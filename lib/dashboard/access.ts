@@ -259,35 +259,36 @@ export function deriveAccess(worker: RawWorkerDoc | null | undefined): WorkerAcc
   const legacyIsExcoApproved = Boolean(worker.isExcoApproved)
   const legacyRole = worker.role as string | undefined
   const legacyExcoPosition = worker.excoPosition as string | undefined
+  const hasApprovedPositions = approvedPositions.length > 0
 
   const isPresident =
     approvedPositions.some(
       (p) => p.kind === 'csgb' && isPresidentTitle(p.office, p.csgbRoleKey)
     ) ||
-    (legacyIsExcoApproved && isPresidentTitle(legacyExcoPosition))
+    (!hasApprovedPositions && legacyIsExcoApproved && isPresidentTitle(legacyExcoPosition))
 
   const isVP =
     approvedPositions.some(
       (p) => p.kind === 'csgb' && isVicePresidentTitle(p.office)
     ) ||
-    (legacyIsExcoApproved && isVicePresidentTitle(legacyExcoPosition))
+    (!hasApprovedPositions && legacyIsExcoApproved && isVicePresidentTitle(legacyExcoPosition))
 
   const isVPAdmin =
     approvedPositions.some(
       (p) => p.kind === 'csgb' && isVpAdminTitle(p.office, p.csgbRoleKey)
     ) ||
-    (legacyIsExcoApproved && isVpAdminTitle(legacyExcoPosition))
+    (!hasApprovedPositions && legacyIsExcoApproved && isVpAdminTitle(legacyExcoPosition))
 
   // Explicit approver authority is separate from the President identity.
   // The President remains the fallback when no explicit flag is stored.
   const canApproveExecutives =
     isPresident ||
     approvedPositions.some((p) => p.kind === 'csgb' && p.canApproveExecutives) ||
-    (Boolean(worker.canApproveExecutives) && approvedPositions.length === 0)
+    (Boolean(worker.canApproveExecutives) && !hasApprovedPositions)
 
   const isChaplain =
     approvedPositions.some((p) => p.office?.toLowerCase().includes('chaplain')) ||
-    (legacyIsExcoApproved && legacyExcoPosition?.toLowerCase().includes('chaplain')) ||
+    (!hasApprovedPositions && legacyIsExcoApproved && legacyExcoPosition?.toLowerCase().includes('chaplain')) ||
     worker.role === 'chaplain'
 
   const isPrayerCoordinator =
@@ -302,7 +303,8 @@ export function deriveAccess(worker: RawWorkerDoc | null | undefined): WorkerAcc
             p.csgbRoleKey === 'prayer-coordinator')) ||
         (p.kind === 'team' && (p.teamKey === 'prayer' || p.teamName?.toLowerCase().includes('prayer')) && p.rank === 'lead')
     ) ||
-    (legacyIsExcoApproved &&
+    (!hasApprovedPositions &&
+      legacyIsExcoApproved &&
       legacyExcoPosition?.toLowerCase().includes('prayer') &&
       !legacyExcoPosition?.toLowerCase().includes('assistant') &&
       !legacyExcoPosition?.toLowerCase().includes('asst'))
@@ -324,7 +326,8 @@ export function deriveAccess(worker: RawWorkerDoc | null | undefined): WorkerAcc
         (p.teamKey === 'prayer' || p.teamName?.toLowerCase().includes('prayer')) &&
         p.rank === 'lead'
     ) ||
-    (legacyIsExcoApproved &&
+    (!hasApprovedPositions &&
+      legacyIsExcoApproved &&
       (legacyRole === 'admin' ||
         legacyExcoPosition?.toLowerCase().includes('president') ||
         legacyExcoPosition?.toLowerCase().includes('general secretary') ||
@@ -337,14 +340,14 @@ export function deriveAccess(worker: RawWorkerDoc | null | undefined): WorkerAcc
       (p) => p.kind === 'team' && (p.teamKey === 'finance' || p.teamName?.toLowerCase().includes('finance'))
     ) ||
     (isCSGB && (isPresident || isVP)) ||
-    (legacyIsExcoApproved && (legacyRole === 'finance' || legacyExcoPosition?.toLowerCase().includes('financial')))
+    (!hasApprovedPositions && legacyIsExcoApproved && (legacyRole === 'finance' || legacyExcoPosition?.toLowerCase().includes('financial')))
 
   const isWelfare =
     isCSGB ||
     approvedPositions.some(
       (p) => p.kind === 'team' && (p.teamKey === 'welfare' || p.teamName?.toLowerCase().includes('welfare'))
     ) ||
-    (legacyIsExcoApproved && legacyExcoPosition?.toLowerCase().includes('welfare'))
+    (!hasApprovedPositions && legacyIsExcoApproved && legacyExcoPosition?.toLowerCase().includes('welfare'))
 
   const isMedia =
     approvedPositions.some(
@@ -354,7 +357,7 @@ export function deriveAccess(worker: RawWorkerDoc | null | undefined): WorkerAcc
           p.teamKey === 'media-technical' ||
           p.teamName?.toLowerCase().includes('media'))
     ) ||
-    (legacyIsExcoApproved && legacyExcoPosition?.toLowerCase().includes('media'))
+    (!hasApprovedPositions && legacyIsExcoApproved && legacyExcoPosition?.toLowerCase().includes('media'))
 
   const leadsTeamIds = Array.from(
     new Set(

@@ -60,6 +60,7 @@ const ACCEPT = '.csv,.xlsx,.xls'
 const TEMPLATE_CSV = [
   'FullName,PositionType,PositionValue,Rank,Email',
   'Ada Osaretin,csgb,General Secretary,lead,ada.osaretin@example.com',
+  'Pastor Samuel Ojo,csgb,Fellowship Chaplain,lead,samuel.ojo@example.com',
   'Emeka Nwosu,hall,Hall 1,lead,emeka.nwosu@example.com',
   'Grace Iyoha,hall,Hall 2,assistant,grace.iyoha@example.com',
   'Tunde Bakare,team,Media,lead,tunde.bakare@example.com',
@@ -866,6 +867,14 @@ export default function ExecutiveCsvImportDialog({
                                 >
                                   Registered Worker
                                 </StatusBadge>
+                              ) : row.office?.toLowerCase().includes('chaplain') ? (
+                                <StatusBadge
+                                  variant="gold"
+                                  icon={<Check className="h-3.5 w-3.5" aria-hidden="true" />}
+                                  className="w-fit"
+                                >
+                                  Direct Executive Account
+                                </StatusBadge>
                               ) : (
                                 <StatusBadge
                                   variant="info"
@@ -944,6 +953,8 @@ export default function ExecutiveCsvImportDialog({
                   </p>
                   <p className="text-[13px] text-muted-foreground mt-0.5 tabular-nums">
                     {commitResult.matchedCount} mapped to registered workers
+                    {commitResult.createdCount > 0 &&
+                      ` · ${commitResult.createdCount} executive account${commitResult.createdCount === 1 ? '' : 's'} provisioned directly (Chaplain)`}
                     {commitResult.unregisteredCount > 0 &&
                       ` · ${commitResult.unregisteredCount} unregistered appointment${commitResult.unregisteredCount === 1 ? '' : 's'} reserved (activates on registration)`}
                     {commitResult.emailsSent > 0 &&

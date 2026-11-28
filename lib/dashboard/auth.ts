@@ -86,10 +86,10 @@ const MOCK_SESSIONS: Record<WorkerRole, ECCFSession> = {
     id: 'mock-worker-hallrep',
     name: 'Ivie Aigbe',
     role: 'hall_rep',
-    team: 'Welfare',
-    teams: ['Welfare'],
+    team: 'Hall Ministry',
+    teams: ['Hall Ministry'],
     hall: 'Hall B',
-    email: 'welfare@eccf.org',
+    email: 'hallrep@eccf.org',
   },
   finance: {
     id: 'mock-worker-finance',
@@ -228,16 +228,18 @@ export async function getSession(): Promise<DashboardSession | null> {
     return null
   }
 
-  // Derive backwards-compatible WorkerRole
+  // Derive backwards-compatible WorkerRole from authoritative access
   let role: WorkerRole = 'team_lead'
-  if (isWorkerRole(worker.role)) {
-    role = worker.role
-  } else if (access.isCSGB || access.isPresident) {
+  if (access.isCSGB || access.isPresident) {
     role = 'admin'
   } else if (access.isFinance) {
     role = 'finance'
   } else if (access.repsHalls.length > 0) {
     role = 'hall_rep'
+  } else if (access.isExecutive || access.leadsTeamKeys.length > 0) {
+    role = 'team_lead'
+  } else if (isWorkerRole(worker.role)) {
+    role = worker.role
   }
 
   const teamObj = worker.team
