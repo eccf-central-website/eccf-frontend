@@ -557,53 +557,44 @@ export default function ExecutiveCsvImportDialog({
           step === 'upload' ? (
             <div className="flex w-full items-center justify-between gap-3">
               <div className="flex items-center gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setManualEntryOpen(true)}
-                  disabled={isAnalyzing || isManuallyAdding}
-                  className="min-h-10 px-3 text-[13px] font-semibold"
+                <Select
+                  defaultValue="actions"
+                  onValueChange={(v) => {
+                    if (v === 'add-manually') setManualEntryOpen(true);
+                  }}
                 >
-                  {isManuallyAdding ? (
-                    <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" />
-                  ) : (
-                    <UserPlus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  )}
-                  <span>Add Manually</span>
-                </Button>
+                  <SelectTrigger className="min-h-10 px-3 text-[13px] font-semibold">
+                    <SelectValue placeholder="Actions" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="add-manually">
+                      <UserPlus className="mr-2 h-4 w-4" aria-hidden="true" />
+                      Add Manually
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
 
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => handleExport('csv')}
-                  disabled={isExporting}
-                  className="min-h-10 px-3 text-[13px] font-semibold"
+                <Select
+                  defaultValue="export"
+                  onValueChange={(v) => {
+                    if (v === 'csv') handleExport('csv');
+                    if (v === 'xlsx') handleExport('xlsx');
+                  }}
                 >
-                  {isExporting ? (
-                    <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" />
-                  ) : (
-                    <Download className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  )}
-                  <span>Export CSV</span>
-                </Button>
-
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => handleExport('xlsx')}
-                  disabled={isExporting}
-                  className="min-h-10 px-3 text-[13px] font-semibold"
-                >
-                  {isExporting ? (
-                    <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" />
-                  ) : (
-                    <Download className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  )}
-                  <span>Export Excel</span>
-                </Button>
+                  <SelectTrigger className="min-h-10 px-3 text-[13px] font-semibold">
+                    <SelectValue placeholder="Export" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="csv">
+                      <Download className="mr-2 h-4 w-4" aria-hidden="true" />
+                      CSV
+                    </SelectItem>
+                    <SelectItem value="xlsx">
+                      <Download className="mr-2 h-4 w-4" aria-hidden="true" />
+                      Excel
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
 
               <Button
