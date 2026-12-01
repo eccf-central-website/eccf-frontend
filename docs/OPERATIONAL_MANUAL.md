@@ -3,9 +3,9 @@
 *Edo State University Iyamho (ESUI)*  
 *Version 2.0 — Comprehensive Guide for Leaders, Workers, Media Stewards, and Fellowship Members*
 
-**Last verified:** 27 November 2026 against `eccf-frontend` and `eccf-backend` (including `/updates` canonical route migration + permanent `/announcements` redirects).
+**Last verified:** 1 December 2026 against `eccf-frontend` commit `77764a8` and `eccf-backend` commit `f0045d8`.
 
-> **Revision 2.1.** Checked line-by-line against the latest codebase and Sanity schemas. Additions and corrections over Revision 2.0 include: Message AI Search (`/api/sermons/finder`), YouTube Innertube Android/iOS caption indexing and the disabled `CaptionsOff` CC badge, Spotify for Creators embeds + YouTube `?t=<seconds>&autoplay=1` playback, Sanity-editable `/sermons` hero copy (`siteSettings.sermonsPage*`), case-insensitive paginated Sermon topic pills, the **Updates** homepage tab and `/updates` public route (`/updates/preview`, with permanent `/announcements` → `/updates` redirects), University Staff & optional First-Timers attendance demographics, strict 5-member CSGB board access rules (Assistant Prayer Coordinator scoped to Prayer Team), leadership CSV `RecordSheet` import drawer, and Clerk/loader theme & navigation polish. Where code and prose disagree, the code is the source of truth.
+> **Revision 2.1.** Checked line-by-line against the latest codebase and Sanity schemas. Additions and corrections over Revision 2.0 include: Message AI Search (`/api/sermons/finder`), YouTube Innertube Android/iOS caption indexing and the disabled `CaptionsOff` CC badge, Spotify for Creators embeds + YouTube `?t=<seconds>&autoplay=1` playback, Sanity-editable `/sermons` hero copy (`siteSettings.sermonsPage*`), case-insensitive paginated Sermon topic pills, the **Updates** homepage tab and `/updates` public route (`/updates/preview`, with permanent `/announcements` → `/updates` redirects), University Staff & optional First-Timers attendance demographics, strict 5-member CSGB board access rules (Assistant Prayer Coordinator scoped to Prayer Team), leadership CSV `RecordSheet` import drawer, Chaplain direct provisioning via CSV import and manual entry (immediate dashboard access, no `/register` needed), executive roster CSV/Excel export, single-token match review (`approveSuggestedExecutiveMatch`), Hall Pastor RBAC isolation, and Clerk/loader theme & navigation polish. Where code and prose disagree, the code is the source of truth.
 
 ---
 
@@ -209,7 +209,7 @@ If the email matches a worker record linked to a different sign-in method, the p
 - For a new profile, each selected team membership starts as **Pending** and is routed to that team's leader for verification. On a refresh, existing memberships keep their current status; newly selected teams start **Pending**.
 - When a team lead verifies a membership, the worker receives the official **"Welcome to the ECCF Workforce Platform"** email. It is sent once and tracked on the worker profile, so re-verifications do not re-send it.
 - New registrations show **"Registration Confirmed"**; profile refreshes show **"Profile Updated"**. Both screens list the selected teams, hall/room, and the note *"Review by Team Leads"*.
-- Executive appointments are **not** requested here, but CSGB leadership may have **reserved** an appointment for you in advance (see §3.2). When that happens, registering as a worker **claims the reservation automatically**: your leadership position records itself, dashboard access activates at once, and you receive the official appointment-guidance email with a direct link to the dashboard. Once any verified CSGB leadership records an appointed position, the related operational team membership is also verified automatically.
+- Executive appointments are **not** requested here, but CSGB leadership may have **reserved** an appointment for you in advance (see §3.2). When that happens, registering as a worker **claims the reservation automatically**: your leadership position records itself, dashboard access activates at once, and you receive the official appointment-guidance email with a direct link to the dashboard. Once any verified CSGB leadership records an appointed position, the related operational team membership is also verified automatically. **Chaplains are provisioned directly** via CSV import or manual entry — they do not register through `/register` and receive immediate dashboard access upon provisioning.
 
 ### 2.2 Tracking Your Registration Status (`/register/status`)
 The status tracker is now **privacy-protected by Clerk**. There is no phone-number + OTP lookup on this page.
@@ -282,15 +282,18 @@ The overview opens as a calm, attention-first **Executive Cockpit**: a date-only
 
 #### Managing appointments & deletions (President, Vice President, Chaplain, or admin role)
 - **Reviewing pending applications:** Pending positions in **Awaiting Your Decision** open in a slide-over **Review** sheet with an explicit confirmation modal detailing the permission effect before approving or declining.
+- **Manual entry:** Create a single executive or chaplain appointment ad-hoc without a CSV upload (`createManualExecutiveAppointment`). Chaplains (kind `csgb` with chaplain office) are provisioned directly as verified worker records with Clerk identity and immediate dashboard access — they do **not** register through `/register`. Other roles are reserved as `pending_claim` appointments.
 - **Deleting a role:** Every role row carries a **Delete** (`Trash2`) button with a confirmation dialog (`deleteExecutivePosition`). Confirming removes the position from the worker profile **and deletes any linked `executiveAppointment` reservation/claimed docs in the same Sanity transaction** so the role cannot auto-claim on future registration or reconciliation. There is no UI Relieve workflow; verified worker offboarding remains in `/dashboard/settings`.
 - **Import Leadership Roster** — a bulk appointment pipeline from CSV/XLSX hosted inside a slide-over `RecordSheet` drawer:
-  1. Upload the spreadsheet. The option **"Include unregistered EXCOs"** (ticked by default) controls what happens to names that match no registered worker: **reserve** the appointment for them rather than skipping.
-  2. Review the interactive **mapping & preview** table before anything saves: matched registered workers vs. **unregistered leaders awaiting registration**, mapped CSGB offices (from the dynamic Sanity `csgbRole` list), halls, and ministry teams; toggle **Lead vs Assistant** rank or deselect specific rows. The drawer remains open so you can inspect every mapped row and summary count after saving.
-  3. Confirm the import. **Smart name matching** ties spreadsheet rows to existing workers (exact email first, then normalised Nigerian-name tokens accounting for middle-name ordering and honorifics). Matched rows write the leadership position immediately; unmatched rows are held as **reservations** — no placeholder worker profile is created.
+  1. Upload the spreadsheet. The option **"Include unregistered EXCOs"** (ticked by default) controls what happens to names that match no registered worker: **reserve** the appointment for them rather than skipping. Chaplain rows are detected by name/office and provisioned directly (no student registration required).
+  2. Review the interactive **mapping & preview** table before anything saves: matched registered workers vs. **unregistered leaders awaiting registration**, mapped CSGB offices (from the dynamic Sanity `csgbRole` list), halls, and ministry teams; toggle **Lead vs Assistant** rank or deselect specific rows. Single-token name matches are flagged for CSGB review (`approveSuggestedExecutiveMatch`) before claiming. The drawer remains open so you can inspect every mapped row and summary count after saving.
+  3. Confirm the import. **Smart name matching** ties spreadsheet rows to existing workers (exact email first, then normalised Nigerian-name tokens accounting for middle-name ordering and honorifics). Exact or 2+ token matches auto-claim; single tokens need CSGB confirmation. Matched rows write the leadership position immediately; unmatched rows are held as **reservations** — no placeholder worker profile is created.
   4. The result view reports imported, reserved, and guidance-email counts (avoiding duplicate emails if guidance was already sent).
+- **Export Executive Roster** — download all leaders as CSV or Excel (`exportExecutiveRoster`) from the import dialog, including name, office, hall/team, rank, registration status, and appointment date.
 - Re-running an import **updates existing appointments instead of duplicating them** (signature-based smart-merge via `lib/executive-positions.ts`). Deep authorisations (`canApproveExecutives`) come from the CSGB Role document.
-- **Guidance email** — every appointed leader receives the official **"Your Executive Appointment"** email once (`guidanceEmailSentAt` guard).
+- **Guidance email** — every appointed leader receives the official **"Your Executive Appointment"** email once (`guidanceEmailSentAt` guard). Chaplains provisioned directly receive it immediately upon provisioning.
 - **Reconcile** — the import dialog also runs a reconciliation sweep that links any registered worker whose reserved appointment is still unclaimed, activating the position and clearing stragglers.
+- **Hall Pastor RBAC isolation:** Hall Pastor positions (`kind: 'hall'`) are strictly scoped to hall-level dashboard access. They do not confer CSGB authority, executive console access, or cross-hall visibility beyond what `isHallScoped` allows.
 
 > [!NOTE]
 > Reservations and claiming: a reserved appointment is a `pending_claim` record in Sanity (`registrationStatus: "pending_claim"`); when its holder registers on `/register`, the appointment is **claimed automatically** (`registrationStatus: "claimed"`) — the position lands on the new worker profile, dashboard access activates at once, and the guidance email goes out after the profile is created and the email verified.
@@ -336,7 +339,7 @@ The Meeting Minutes console supports structured recording, folder organization, 
 - **Prayer Feed (`/dashboard/prayer-requests`):** Confidential petitions submitted through `/connect`; open to the CSGB, the Chaplain, and prayer leadership only (`Open` drawer + `This week` / named filters).
 - **Welfare Hub (`/dashboard/welfare`):** the **Welfare Purse Ledger** plus the **Care Requests** queue; open to the Welfare & Medical team, the CSGB, and the Chaplain only (`Pending` / `Resolved` / `All` tabs + `Open case` confirmation sheet).
 - **First-Timers (`/dashboard/first-timers`):** Campus-wide for admins and outreach leads; hall-scoped for hall reps; `All` / `Needs follow-up` / `Contacted` tabs and a slide-over detail sheet for follow-up notes and attribution.
-- **Settings & Admin Tools (`/dashboard/settings`):** privileged roster import (`Worker CSV Roster`), verified offboarding (`Worker Offboarding`), and directory sync (`Member Directory Sync`) for the President, VP Admin, and authorized executive approvers (`canApproveExecutives`).
+- **Settings & Admin Tools (`/dashboard/settings`):** privileged roster import (`Worker CSV Roster`), verified offboarding (`Worker Offboarding`), and directory sync (`Member Directory Sync`) for the President, VP Admin, and authorized executive approvers (`canApproveExecutives`). Offboarding offers two policies: **archive** (rejects all positions/memberships, keeps the record) and **permanent delete** (requires an approved position or archived status; revokes the linked Clerk account and writes a `workerOffboardingAudit` doc). All offboarding writes an audit record (`actor`, `reason`, `approvedPositionCount`, `membershipCount`) and revalidates the dashboard, workers, executives, and settings surfaces.
 
 ---
 
@@ -896,7 +899,7 @@ Roles are `admin`, `team_lead`, `finance`, and `hall_rep`. Position flags refine
 | **Workforce Directory** | All | All | Own team | Own team | All (directory) | Team-scoped | Own hall | No |
 | **Verify Team Memberships** | All | All | Own team | Own team | No | No | No | No |
 | **Offboard / Delete Workers** | Yes | Yes | No | No | No | Yes | No | No |
-| **Settings & Admin Tools** | Full | Full | No | No | No | Delete tools | No | No |
+| **Settings & Admin Tools** | Full | Full (canApproveExecutives) | No | No | No | Delete tools (canApproveExecutives) | No | No |
 | **General Service Headcount** | Yes | Yes | Ushering lead only | No | No | No | No | No |
 | **Team Meeting Rosters** | All teams | All teams | Own team | Own team | Own team | No | Team roster view | No |
 | **Finance Ledger** | Full | Full | No | No | No | No | No | **Full** |
@@ -919,6 +922,7 @@ Notes:
 - **Media access** remains position-based (team key `media`/`media-technical` or a team name containing "Media", including Drama/Creative Media); the admin role alone does not grant sermon management. Media leads see the fellowship-wide worker directory (read-only) for birthday and celebration content.
 - **Outreach access** remains a scoped first-timers grant for team leads whose team key/name matches Outreach, Evangelism, or Follow-up.
 - **Hall Reps** are scoped by their approved hall (`hallRef` references the Sanity Halls of Residence table). They see hall workers and hall first-timers, but do not verify team memberships, log general service headcounts, or open welfare/prayer.
+- **Settings & Admin Tools gate** (`canManageSettings`): `isPresident` **or** `isVPAdmin` (VP Admin / Brothers' Coordinator) **or** `canApproveExecutives` (explicit approver flag from a CSGB role or worker-level fallback). General CSGB membership alone does **not** grant Settings access — the Chaplain reaches it only if they hold `canApproveExecutives`.
 - Direct URL access is still guarded even when a navigation item is hidden. Unauthorised attempts show an access-denied response/toast.
 
 ---
@@ -948,7 +952,7 @@ Any other public URL redirects to the homepage instead of a raw 404.
 
 ### Dashboard Routes (Protected)
 - `/dashboard` — Executive Overview Dashboard (Executive Cockpit: header, Attention Queue, pulse strip, activity lists)
-- `/dashboard/executives` — Executive Council & Leadership Roster (CSGB / Chaplain; appointments, CSV import)
+- `/dashboard/executives` — Executive Council & Leadership Roster (CSGB / Chaplain; appointments, manual entry, CSV import/export)
 - `/dashboard/workers` — Workforce Directory, Verification, Profile Drawer & Email
 - `/dashboard/attendance` — Attendance Hub (General Headcount & Team Rosters)
 - `/dashboard/finance` — Finance Ledger & Expense Tracking
