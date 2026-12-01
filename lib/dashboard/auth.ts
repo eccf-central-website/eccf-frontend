@@ -185,7 +185,8 @@ export async function getSession(): Promise<DashboardSession | null> {
           "team": team->{ _id, name, "key": coalesce(key, slug.current) },
           "csgbRole": csgbRole->{ _id, title, "key": coalesce(slug.current, key), canApproveExecutives },
           "hall": coalesce(hallRef->name, hall),
-          "office": coalesce(csgbRole->title, office),
+          "office": coalesce(office, csgbRole->title),
+          systemRole,
           rank,
           status
         },

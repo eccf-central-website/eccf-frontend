@@ -23,30 +23,56 @@ export function normalizeTokensKey(tokens: string[]): string {
   return tokens.slice().sort().join(' ')
 }
 
+export type NameMatchQuality = 'none' | 'single' | 'multiple' | 'exact'
+
+export interface NameMatchResult {
+  quality: NameMatchQuality
+  matchingTokens: string[]
+  appTokens: string[]
+  workerTokens: string[]
+}
+
 /**
- * Determine if an appointment name matches a worker's full name.
+ * Count how many name tokens match between an appointment name and a worker name.
  *
- * Robust against Nigerian and international naming conventions:
- * - Word order invariance (Surname first vs. First name first, e.g. "Bello Gift" vs "Gift Bello")
- * - Native / middle name inclusion/omission (e.g. "Timothy Igbinovia" vs "Efosa Timothy Igbinovia")
- * - Bidirectional token subset matching (at least 2 tokens must match, preventing single-name hijacking)
+ * Match quality levels:
+ * - 'exact'    - Same set of tokens (e.g. "Gift Bello" vs "Bello Gift")
+ * - 'multiple' - 2+ tokens match in any order (e.g. "Timothy Igbinovia" vs "Efosa Timothy Igbinovia")
+ * - 'single'   - Exactly 1 token matches (e.g. "Gift" vs "Gift Okafor") — needs CSGB manual review
+ * - 'none'     - No tokens match
  */
-export function appointmentNameMatchesWorker(appName: string, workerName: string): boolean {
+export function countMatchingTokens(appName: string, workerName: string): NameMatchResult {
   const appTokens = extractNameTokens(appName)
   const workerTokens = extractNameTokens(workerName)
 
-  if (appTokens.length < 2 || workerTokens.length < 2) return false
+  const matchingTokens = appTokens.filter((t) => workerTokens.includes(t))
 
-  // Exact token match (order independent)
-  if (normalizeTokensKey(appTokens) === normalizeTokensKey(workerTokens)) {
-    return true
+  let quality: NameMatchQuality
+  if (matchingTokens.length === 0) {
+    quality = 'none'
+  } else if (matchingTokens.length === 1) {
+    quality = 'single'
+  } else if (normalizeTokensKey(appTokens) === normalizeTokensKey(workerTokens)) {
+    quality = 'exact'
+  } else {
+    quality = 'multiple'
   }
 
-  // Bidirectional subset match:
-  // e.g. "Timothy Igbinovia" (appointment) in "Efosa Timothy Igbinovia" (worker)
-  // or "Bello Omonigho Gift" (worker) containing "Gift Bello" (appointment)
-  const appSubsetOfWorker = appTokens.every((t) => workerTokens.includes(t))
-  const workerSubsetOfApp = workerTokens.every((t) => appTokens.includes(t))
+  return { quality, matchingTokens, appTokens, workerTokens }
+}
 
-  return appSubsetOfWorker || workerSubsetOfApp
+/**
+ * Determine if an appointment name matches a worker's full name well enough
+ * to auto-claim without CSGB review.
+ *
+ * Auto-claim requires:
+ * - Exact token match ('exact'), OR
+ * - 2+ matching tokens in any order ('multiple')
+ *
+ * A single matching token ('single') is NOT sufficient for auto-claim —
+ * it must be reviewed manually by CSGB.
+ */
+export function appointmentNameMatchesWorker(appName: string, workerName: string): boolean {
+  const result = countMatchingTokens(appName, workerName)
+  return result.quality === 'exact' || result.quality === 'multiple'
 }

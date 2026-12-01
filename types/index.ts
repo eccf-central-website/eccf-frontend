@@ -64,6 +64,7 @@ export interface WorkerPosition {
   canApproveExecutives?: boolean
   hall?: string
   office?: string
+  systemRole?: 'chaplain' | string
   rank?: 'lead' | 'assistant'
   status: 'pending' | 'approved' | 'rejected'
   submittedAt?: string
@@ -92,6 +93,7 @@ export interface ExecutivePositionDetail {
   key: string
   kind: 'csgb' | 'hall' | 'team'
   office?: string
+  systemRole?: 'chaplain' | string
   csgbRoleTitle?: string
   csgbRoleRef?: string
   hall?: string

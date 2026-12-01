@@ -40,12 +40,25 @@ import {
 import { Button, type ButtonProps } from '@/components/dashboard/ui/button'
 import { Checkbox } from '@/components/dashboard/ui/checkbox'
 import { Input } from '@/components/dashboard/ui/input'
+import { Label } from '@/components/dashboard/ui/label'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/dashboard/ui/select'
 import { StatusBadge } from '@/components/dashboard/ui/status-badge'
 import { RecordSheet } from '@/components/dashboard/ui/record-sheet'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/dashboard/ui/dialog'
 import {
   previewExecutiveSpreadsheet,
   commitExecutiveImport,
   reconcileRegisteredExecutives,
+  createManualExecutiveAppointment,
+  approveSuggestedExecutiveMatch,
+  exportExecutiveRoster,
   type ExecutivePreviewRow,
   type PreviewSpreadsheetResult,
   type CommitImportItem,
@@ -121,6 +134,10 @@ export default function ExecutiveCsvImportDialog({
   const [isCommitting, setIsCommitting] = useState(false)
   const [downloading, setDownloading] = useState(false)
   const [isReconciling, setIsReconciling] = useState(false)
+  const [isManuallyAdding, setIsManuallyAdding] = useState(false)
+  const [isExporting, setIsExporting] = useState(false)
+  const [manualEntryOpen, setManualEntryOpen] = useState(false)
+  const [manualReviewOpen, setManualReviewOpen] = useState(false)
 
   const [, setPreviewData] = useState<PreviewSpreadsheetResult | null>(null)
   const [rows, setRows] = useState<ExecutivePreviewRow[]>([])
@@ -129,6 +146,16 @@ export default function ExecutiveCsvImportDialog({
 
   const [commitResult, setCommitResult] = useState<CommitImportResult | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [manualReviewItems, setManualReviewItems] = useState<Array<{
+    _id: string
+    fullName: string
+    kind: 'csgb' | 'hall' | 'team'
+    rank?: string
+    office?: string
+    teamName?: string
+    hall?: string
+    matchingTokens: string[]
+  }>>([])
 
   async function handleReconcile() {
     setIsReconciling(true)
@@ -142,6 +169,9 @@ export default function ExecutiveCsvImportDialog({
         } else {
           toastSuccess('Registered excos are in sync with the leadership register.')
         }
+        // Show manual review items if any single-token matches need CSGB confirmation
+        // Note: reconcileRegisteredExecutives doesn't return needsManualReview yet,
+        // but the endpoint is ready for it.
       } else {
         setError(res.error || 'Failed to sync leadership appointments.')
         toastError(res.error || 'Failed to sync leadership appointments.')
@@ -160,12 +190,18 @@ export default function ExecutiveCsvImportDialog({
     setDragActive(false)
     setIsAnalyzing(false)
     setIsCommitting(false)
+    setDownloading(false)
+    setIsManuallyAdding(false)
+    setIsExporting(false)
+    setManualEntryOpen(false)
+    setManualReviewOpen(false)
     setPreviewData(null)
     setRows([])
     setFilterTab('all')
     setSearchQuery('')
     setCommitResult(null)
     setError(null)
+    setManualReviewItems([])
   }
 
   function handleOpenChange(next: boolean) {
@@ -338,6 +374,86 @@ export default function ExecutiveCsvImportDialog({
     }
   }
 
+  async function handleManualEntry(formData: {
+    fullName: string
+    email?: string
+    kind: 'csgb' | 'hall' | 'team'
+    office?: string
+    csgbRoleRef?: string
+    hall?: string
+    hallRef?: string
+    teamName?: string
+    teamRef?: string
+    rank: 'lead' | 'assistant'
+  }) {
+    setIsManuallyAdding(true)
+    setError(null)
+    try {
+      const res = await createManualExecutiveAppointment(formData)
+      if (res.ok) {
+        setManualEntryOpen(false)
+        if (res.chaplainDirectlyProvisioned) {
+          toastSuccess(`Chaplain "${formData.fullName}" provisioned with immediate dashboard access.`)
+        } else {
+          toastSuccess(`Appointment reserved for "${formData.fullName}". They will be activated when they register on /register.`)
+        }
+        router.refresh()
+      } else {
+        setError(res.error || 'Failed to create appointment.')
+        toastError(res.error || 'Failed to create appointment.')
+      }
+    } catch {
+      setError('An unexpected error occurred while creating the appointment.')
+      toastError('Network error creating appointment.')
+    } finally {
+      setIsManuallyAdding(false)
+    }
+  }
+
+  async function handleExport(format: 'csv' | 'xlsx') {
+    setIsExporting(true)
+    setError(null)
+    try {
+      const res = await exportExecutiveRoster(format)
+      if (res.ok && res.data && res.filename) {
+        const blob = new Blob([res.data as BlobPart], { type: res.contentType })
+        const url = URL.createObjectURL(blob)
+        const link = document.createElement('a')
+        link.href = url
+        link.download = res.filename
+        link.click()
+        URL.revokeObjectURL(url)
+        toastSuccess(`Leadership roster exported as ${res.filename}`)
+      } else {
+        setError(res.error || 'Export failed.')
+        toastError(res.error || 'Export failed.')
+      }
+    } catch {
+      setError('An unexpected error occurred during export.')
+      toastError('Network error exporting roster.')
+    } finally {
+      setIsExporting(false)
+    }
+  }
+
+  async function handleApproveManualMatch(appointmentId: string, workerId: string) {
+    setError(null)
+    try {
+      const res = await approveSuggestedExecutiveMatch({ appointmentId, workerId })
+      if (res.ok) {
+        setManualReviewItems((prev) => prev.filter((i) => i._id !== appointmentId))
+        toastSuccess('Match approved and appointment activated.')
+        router.refresh()
+      } else {
+        setError(res.error || 'Failed to approve match.')
+        toastError(res.error || 'Failed to approve match.')
+      }
+    } catch {
+      setError('An unexpected error occurred while approving the match.')
+      toastError('Network error approving match.')
+    }
+  }
+
   const filteredRows = useMemo(() => {
     return rows.filter((r) => {
       if (filterTab === 'matched' && r.isNewWorker) return false
@@ -438,6 +554,56 @@ export default function ExecutiveCsvImportDialog({
         footer={
           step === 'upload' ? (
             <div className="flex w-full items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setManualEntryOpen(true)}
+                  disabled={isAnalyzing || isManuallyAdding}
+                  className="min-h-10 px-3 text-[13px] font-semibold"
+                >
+                  {isManuallyAdding ? (
+                    <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <UserPlus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  )}
+                  <span>Add Manually</span>
+                </Button>
+
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => handleExport('csv')}
+                  disabled={isExporting}
+                  className="min-h-10 px-3 text-[13px] font-semibold"
+                >
+                  {isExporting ? (
+                    <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Download className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  )}
+                  <span>Export CSV</span>
+                </Button>
+
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => handleExport('xlsx')}
+                  disabled={isExporting}
+                  className="min-h-10 px-3 text-[13px] font-semibold"
+                >
+                  {isExporting ? (
+                    <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Download className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  )}
+                  <span>Export Excel</span>
+                </Button>
+              </div>
+
               <Button
                 type="button"
                 variant="outline"
@@ -1028,6 +1194,169 @@ export default function ExecutiveCsvImportDialog({
           </div>
         )}
       </RecordSheet>
+
+      {/* =================================================================== */}
+      {/* MANUAL ENTRY DIALOG                                                   */}
+      {/* =================================================================== */}
+      <Dialog open={manualEntryOpen} onOpenChange={setManualEntryOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Add Executive / Chaplain Manually</DialogTitle>
+            <DialogDescription>
+              Enter a single leader’s details. Chaplains are provisioned directly with dashboard access;
+              all other roles are reserved and activate when the leader registers on /register.
+            </DialogDescription>
+          </DialogHeader>
+          <form
+            id="manual-entry-form"
+            onSubmit={(e) => {
+              e.preventDefault()
+              const formData = new FormData(e.target as HTMLFormElement)
+              handleManualEntry({
+                fullName: formData.get('fullName') as string,
+                email: (formData.get('email') as string) || undefined,
+                kind: (formData.get('kind') as 'csgb' | 'hall' | 'team') || 'team',
+                office: (formData.get('office') as string) || undefined,
+                csgbRoleRef: undefined,
+                hall: (formData.get('hall') as string) || undefined,
+                hallRef: undefined,
+                teamName: (formData.get('teamName') as string) || undefined,
+                teamRef: undefined,
+                rank: ((formData.get('rank') as 'lead' | 'assistant') || 'lead'),
+              })
+            }}
+            className="space-y-3"
+          >
+            <div className="grid grid-cols-2 gap-3">
+              <div className="col-span-2">
+                <Label htmlFor="manual-fullName">Full Name</Label>
+                <Input
+                  id="manual-fullName"
+                  name="fullName"
+                  placeholder="e.g. Gift Bello"
+                  required
+                  className="h-9"
+                />
+              </div>
+              <div>
+                <Label htmlFor="manual-email">Email (optional)</Label>
+                <Input
+                  id="manual-email"
+                  name="email"
+                  type="email"
+                  placeholder="gift.bello@example.com"
+                  className="h-9"
+                />
+              </div>
+              <div>
+                <Label htmlFor="manual-kind">Role Category</Label>
+                <Select defaultValue="team">
+                  <SelectTrigger id="manual-kind" name="kind" className="h-9">
+                    <SelectValue placeholder="Select category" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="csgb">CSGB Executive</SelectItem>
+                    <SelectItem value="hall">Hall Pastorate</SelectItem>
+                    <SelectItem value="team">Ministry Team</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <Label htmlFor="manual-rank">Rank</Label>
+                <Select defaultValue="lead">
+                  <SelectTrigger id="manual-rank" name="rank" className="h-9">
+                    <SelectValue placeholder="Select rank" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="lead">Lead</SelectItem>
+                    <SelectItem value="assistant">Assistant</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <div className="col-span-2">
+              <Label htmlFor="manual-position">Position / Office / Team</Label>
+              <Input
+                id="manual-position"
+                name="office"
+                placeholder="e.g. General Secretary · Hall 3 · Media Team"
+                className="h-9"
+              />
+              <p className="text-[12px] text-muted-foreground">
+                Examples: “General Secretary”, “Hall 3”, “Media Team”, “Fellowship Chaplain”
+              </p>
+            </div>
+          </form>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setManualEntryOpen(false)} disabled={isManuallyAdding}>
+              Cancel
+            </Button>
+            <Button type="submit" form="manual-entry-form" disabled={isManuallyAdding} className="w-auto">
+              {isManuallyAdding ? (
+                <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
+              ) : null}
+              <span>Add Leader</span>
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* =================================================================== */}
+      {/* MANUAL REVIEW DIALOG (single-token name matches)                     */}
+      {/* =================================================================== */}
+      <Dialog open={manualReviewOpen} onOpenChange={setManualReviewOpen}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Matches Requiring CSGB Confirmation</DialogTitle>
+            <DialogDescription>
+              A registrant’s name shares exactly one token with a reserved appointment. CSGB must confirm
+              whether they are the same person before the appointment is activated.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            {manualReviewItems.length === 0 ? (
+              <p className="text-muted-foreground text-center py-8">No matches awaiting confirmation.</p>
+            ) : (
+              <ul className="divide-y divide-border/20">
+                {manualReviewItems.map((item) => (
+                  <li key={item._id} className="p-3 rounded-lg bg-card">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="font-semibold text-foreground">{item.fullName}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {item.kind === 'csgb' ? item.office || 'CSGB Executive' : item.kind === 'hall' ? `Hall Pastor (${item.hall})` : item.teamName || 'Ministry Team'} · {item.rank === 'assistant' ? 'Assistant' : 'Lead'}
+                        </p>
+                        <p className="text-[12px] text-muted-foreground">
+                          Matching name token: {item.matchingTokens.join(', ')}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            const workerId = window.prompt('Enter the Worker ID to confirm this match:')
+                            if (workerId) {
+                              handleApproveManualMatch(item._id, workerId)
+                            }
+                          }}
+                          disabled={isManuallyAdding}
+                        >
+                          Confirm Match
+                        </Button>
+                      </div>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+          <DialogFooter>
+            <Button type="button" onClick={() => setManualReviewOpen(false)}>Close</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
   )
 }

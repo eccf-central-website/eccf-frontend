@@ -10,6 +10,7 @@ import { ensureClerkUserForWorkerEmail } from '@/app/actions/worker-registration
 import {
   appointmentNameMatchesWorker,
   cleanHonorifics,
+  countMatchingTokens,
   extractNameTokens,
   normalizeTokensKey,
 } from '@/lib/executive-matching'
@@ -1566,6 +1567,15 @@ export async function commitExecutiveImport(payload: {
  * Matches by email or case-insensitive token-invariant full name.
  * Called automatically during worker registration (/register) and profile update.
  */
+/**
+ * Automatically claims pre-approved executive appointments for a registering or existing worker.
+ * Matches by email or name-token quality:
+ * - Email match → auto-claim (exact email security gate)
+ * - Exact normalized name match → auto-claim
+ * - 2+ matching tokens in any order → auto-claim
+ * - Single matching token → flagged as `needsManualReview` (CSGB must confirm)
+ * Called automatically during worker registration (/register) and profile update.
+ */
 export async function claimPendingExecutiveAppointmentsForWorker(
   workerId: string,
   fullName: string,
@@ -1573,13 +1583,34 @@ export async function claimPendingExecutiveAppointmentsForWorker(
 ): Promise<{
   claimed: number
   positions: Array<Record<string, unknown>>
-  /** Appointment document IDs that were matched by this claim. */
+  /** Appointment document IDs that were auto-matched and claimed. */
   appointmentIds: string[]
+  /** Appointments with a single matching token that need CSGB manual review before claiming. */
+  needsManualReview: Array<{
+    _id: string
+    fullName: string
+    kind: 'csgb' | 'hall' | 'team'
+    rank?: string
+    office?: string
+    teamName?: string
+    hall?: string
+    matchingTokens: string[]
+  }>
 }> {
   const cleanEmail = email?.trim().toLowerCase()
   const nameTokens = extractNameTokens(fullName)
   const normalizedKey = normalizeTokensKey(nameTokens)
   const appointmentIds: string[] = []
+  const needsManualReview: Array<{
+    _id: string
+    fullName: string
+    kind: 'csgb' | 'hall' | 'team'
+    rank?: string
+    office?: string
+    teamName?: string
+    hall?: string
+    matchingTokens: string[]
+  }> = []
 
   try {
     // 1. Fetch pending executive appointments
@@ -1633,10 +1664,7 @@ export async function claimPendingExecutiveAppointmentsForWorker(
         continue
       }
 
-      // Name-only reservations: exact normalized-key match first, then fall back
-      // to robust subset token match so appointments recorded with fewer or rearranged
-      // name parts (e.g. "Timothy Igbinovia" vs "Efosa Timothy Igbinovia", or
-      // "Gift Bello" vs "Bello Omonigho Gift") match workers accurately.
+      // Name-only reservations: match quality determines auto-claim vs manual review
       if (app.normalizedName && app.normalizedName === normalizedKey) {
         matchedAppointments.push(app)
         continue
@@ -1644,13 +1672,26 @@ export async function claimPendingExecutiveAppointmentsForWorker(
 
       const candName = app.fullName || app.normalizedName || ''
       if (candName) {
-        const appKey = normalizeTokensKey(extractNameTokens(candName))
-        if (appKey === normalizedKey) {
+        const matchResult = countMatchingTokens(candName, fullName)
+
+        if (matchResult.quality === 'exact' || matchResult.quality === 'multiple') {
+          // 2+ matching tokens or exact set → auto-claim without CSGB review
           matchedAppointments.push(app)
           continue
         }
-        if (appointmentNameMatchesWorker(candName, fullName)) {
-          matchedAppointments.push(app)
+
+        if (matchResult.quality === 'single') {
+          // Exactly 1 matching token → needs CSGB manual confirmation
+          needsManualReview.push({
+            _id: app._id,
+            fullName: app.fullName,
+            kind: app.kind,
+            rank: app.rank,
+            office: app.office,
+            teamName: app.teamName,
+            hall: app.hall,
+            matchingTokens: matchResult.matchingTokens,
+          })
           continue
         }
       }
@@ -1790,10 +1831,11 @@ export async function claimPendingExecutiveAppointmentsForWorker(
       claimed: matchedAppointments.length + placeholderPositions.length,
       positions: mergeExecutivePositions([], claimedPositions),
       appointmentIds,
+      needsManualReview,
     }
   } catch (err) {
     console.error('[claimPendingExecutiveAppointmentsForWorker] error:', err)
-    return { claimed: 0, positions: [], appointmentIds: [] }
+    return { claimed: 0, positions: [], appointmentIds: [], needsManualReview: [] }
   }
 }
 
@@ -1863,5 +1905,576 @@ export async function reconcileRegisteredExecutives(): Promise<{
   } catch (err) {
     console.error('[reconcileRegisteredExecutives] error:', err)
     return { ok: false, reconciledCount: 0, details: [], error: 'Failed to reconcile registered executives.' }
+  }
+}
+
+/**
+ * Manually create a single executive/chaplain appointment without a CSV upload.
+ * Used for ad-hoc onboarding of EXCO members and chaplains.
+ *
+ * - Chaplains (kind=csgb with chaplain office) are provisioned directly as
+ *   verified workers with immediate dashboard access — no /register step needed.
+ * - All other roles are reserved as `executiveAppointment` (pending_claim) and
+ *   activate automatically when a matching worker registers on /register.
+ */
+export interface ManualExecutiveEntry {
+  fullName: string
+  email?: string
+  kind: 'csgb' | 'hall' | 'team'
+  office?: string
+  csgbRoleRef?: string
+  hall?: string
+  hallRef?: string
+  teamName?: string
+  teamRef?: string
+  rank: 'lead' | 'assistant'
+}
+
+export async function createManualExecutiveAppointment(
+  input: ManualExecutiveEntry
+): Promise<{
+  ok: boolean
+  imported: number
+  createdWorkerId?: string
+  appointmentId?: string
+  unregisteredCount: number
+  chaplainDirectlyProvisioned: boolean
+  error?: string
+}> {
+  const auth = await verifyAuth()
+  if (!auth.ok) {
+    return { ok: false, imported: 0, unregisteredCount: 0, chaplainDirectlyProvisioned: false, error: auth.error }
+  }
+
+  const approverName =
+    auth.session.name?.trim() ||
+    (typeof auth.session.worker?.fullName === 'string' ? auth.session.worker.fullName : '') ||
+    'Executive Council'
+  const approverId = String(auth.session.worker?._id || auth.session.id || '')
+  const approverRole = getLeaderPostTitle(auth.session)
+  const importedAt = new Date().toISOString()
+
+  const cleanDisplayName = capitalizeWords(cleanHonorifics(input.fullName))
+  const nameTokens = extractNameTokens(cleanDisplayName)
+  const normalizedKey = normalizeTokensKey(nameTokens)
+  const targetEmail = (input.email || '').trim().toLowerCase()
+
+  try {
+    // ------------------------------------------------------------------
+    // Chaplain: direct provisioning with immediate dashboard access
+    // ------------------------------------------------------------------
+    const isChaplain =
+      input.kind === 'csgb' &&
+      (Boolean(input.office?.toLowerCase().includes('chaplain')) ||
+        Boolean(input.csgbRoleRef?.includes('chaplain')) ||
+        cleanDisplayName.toLowerCase().includes('chaplain'))
+
+    if (isChaplain) {
+      const nameParts = cleanDisplayName.trim().split(/\s+/)
+      const firstName = nameParts[0] || 'Fellowship'
+      const lastName = nameParts.length > 1 ? nameParts.slice(1).join(' ') : 'Chaplain'
+
+      let clerkUserId: string | undefined = undefined
+      if (targetEmail && targetEmail.includes('@')) {
+        try {
+          clerkUserId = await ensureClerkUserForWorkerEmail(targetEmail, firstName, lastName)
+        } catch (clerkErr) {
+          console.warn('[createManualExecutiveAppointment] Clerk user for Chaplain:', clerkErr)
+        }
+      }
+
+      const directWorkerId = `worker_direct_${createHash('sha1')
+        .update((targetEmail || cleanDisplayName).toLowerCase().trim())
+        .digest('hex')}`
+
+      const newPos: Record<string, unknown> = {
+        _key: `manual_pos_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+        _type: 'executivePosition',
+        kind: 'csgb',
+        status: 'approved',
+        rank: 'lead',
+        submittedAt: importedAt,
+        decidedAt: importedAt,
+        decidedBy: approverName,
+        decidedById: approverId,
+        decidedByRole: approverRole,
+        office: input.office || 'Fellowship Chaplain',
+      }
+
+      const directWorkerDoc: Record<string, unknown> & { _id: string } = {
+        _id: directWorkerId,
+        _type: 'worker',
+        fullName: cleanDisplayName,
+        firstName,
+        lastName,
+        email: targetEmail || undefined,
+        clerkUserId: clerkUserId || undefined,
+        role: 'team_lead',
+        excoPosition: 'Fellowship Chaplain',
+        isExco: true,
+        isExcoApproved: true,
+        verificationStatus: 'verified',
+        status: 'active',
+        positions: [newPos],
+        updateLog: [
+          `Provisioned directly as Fellowship Chaplain via manual entry on ${importedAt} by ${approverName} (${approverRole})`,
+        ],
+      }
+
+      await sanityWriteClient.createOrReplace(directWorkerDoc as Parameters<typeof sanityWriteClient.createOrReplace>[0])
+
+      // Create claimed appointment record
+      const deterministicAppId = `appointment_csgb_${createHash('sha1')
+        .update(`${cleanDisplayName.toLowerCase().trim()}|${executivePositionSignature(newPos)}`)
+        .digest('hex')}`
+
+      const appointmentDoc: Record<string, unknown> & { _id: string } = {
+        _id: deterministicAppId,
+        _type: 'executiveAppointment',
+        fullName: cleanDisplayName,
+        normalizedName: normalizedKey,
+        kind: 'csgb',
+        rank: 'lead',
+        status: 'claimed',
+        registrationStatus: 'registered',
+        importedAt,
+        importedBy: approverName,
+        importedById: approverId,
+        importedByRole: approverRole,
+        decidedBy: approverName,
+        decidedById: approverId,
+        decidedByRole: approverRole,
+        decidedAt: importedAt,
+        rawPosition: input.office || 'Fellowship Chaplain',
+        office: input.office || 'Fellowship Chaplain',
+        claimedBy: { _type: 'reference', _ref: directWorkerId },
+        claimedAt: importedAt,
+      }
+      if (input.csgbRoleRef) appointmentDoc.csgbRole = { _type: 'reference', _ref: input.csgbRoleRef }
+      if (targetEmail) appointmentDoc.email = targetEmail
+
+      await sanityWriteClient.createOrReplace(appointmentDoc as Parameters<typeof sanityWriteClient.createOrReplace>[0])
+
+      revalidatePath('/dashboard', 'layout')
+      revalidatePath('/dashboard/executives')
+      revalidatePath('/dashboard/workers')
+      revalidatePath('/dashboard')
+
+      return {
+        ok: true,
+        imported: 1,
+        createdWorkerId: directWorkerId,
+        appointmentId: deterministicAppId,
+        unregisteredCount: 0,
+        chaplainDirectlyProvisioned: true,
+      }
+    }
+
+    // ------------------------------------------------------------------
+    // Non-chaplain: reserve as pending_claim appointment
+    // ------------------------------------------------------------------
+    const roleSignature = executivePositionSignature({
+      kind: input.kind,
+      office: input.office,
+      csgbRole: input.csgbRoleRef ? { _ref: input.csgbRoleRef } : undefined,
+      hall: input.hall,
+      hallRef: input.hallRef ? { _ref: input.hallRef } : undefined,
+      teamName: input.teamName,
+      team: input.teamRef ? { _ref: input.teamRef } : undefined,
+    })
+
+    // Check role occupancy
+    const existingAppointments = await sanityPrivateClient.fetch<Array<{
+      _id: string
+      status?: string
+      claimedBy?: { _ref?: string }
+      fullName?: string
+      normalizedName?: string
+      kind?: 'csgb' | 'hall' | 'team'
+      office?: string
+      csgbRole?: { _ref?: string }
+      hall?: string
+      hallRef?: { _ref?: string }
+      teamName?: string
+      teamRef?: { _ref?: string }
+    }>>(
+      `*[_type == "executiveAppointment"]{
+        _id, status, claimedBy, fullName, normalizedName, kind, office, csgbRole, hall, hallRef, teamName, teamRef
+      }`
+    )
+
+    const occupiedRoles = new Map<string, { name: string; workerId?: string }>()
+    const existingWorkers = await sanityPrivateClient.fetch<Array<{
+      _id: string
+      fullName?: string
+      positions?: Array<Record<string, unknown>>
+    }>>(
+      `*[_type == "worker" && !(_id in path("drafts.**"))]{
+        _id, fullName, positions
+      }`
+    )
+
+    for (const w of existingWorkers) {
+      for (const p of w.positions || []) {
+        if (p.status !== 'approved') continue
+        occupiedRoles.set(executivePositionSignature(p), { name: w.fullName || w._id, workerId: w._id })
+      }
+    }
+    for (const ap of existingAppointments) {
+      if (ap.status !== 'pending_claim') continue
+      occupiedRoles.set(
+        executivePositionSignature({
+          kind: ap.kind as 'csgb' | 'hall' | 'team',
+          office: ap.office,
+          csgbRole: ap.csgbRole,
+          hall: ap.hall,
+          hallRef: ap.hallRef,
+          teamName: ap.teamName,
+          team: ap.teamRef,
+        }),
+        { name: ap.fullName || ap._id }
+      )
+    }
+
+    const occupant = occupiedRoles.get(roleSignature)
+    if (occupant) {
+      return {
+        ok: false,
+        imported: 0,
+        unregisteredCount: 0,
+        chaplainDirectlyProvisioned: false,
+        error: `${cleanDisplayName}: ${input.office || input.teamName || input.hall || 'This role'} is already held by ${occupant.name}. Relieve the current holder first.`,
+      }
+    }
+
+    const deterministicAppId = `appointment_${input.kind}_${createHash('sha1')
+      .update(`${cleanDisplayName.toLowerCase().trim()}|${roleSignature}`)
+      .digest('hex')}`
+
+    const appointmentDoc: Record<string, unknown> & { _id: string; _type: string } = {
+      _id: deterministicAppId,
+      _type: 'executiveAppointment',
+      fullName: cleanDisplayName,
+      normalizedName: normalizedKey,
+      kind: input.kind,
+      rank: input.rank,
+      status: 'pending_claim',
+      registrationStatus: 'unregistered',
+      importedAt,
+      importedBy: approverName,
+      importedById: approverId,
+      importedByRole: approverRole,
+      decidedBy: approverName,
+      decidedById: approverId,
+      decidedByRole: approverRole,
+      decidedAt: importedAt,
+      rawPosition: input.office || input.teamName || input.hall || 'Executive Position',
+    }
+    if (targetEmail) appointmentDoc.email = targetEmail
+    if (input.kind === 'csgb') {
+      appointmentDoc.office = input.office || 'CSGB Executive'
+      if (input.csgbRoleRef) appointmentDoc.csgbRole = { _type: 'reference', _ref: input.csgbRoleRef }
+    } else if (input.kind === 'hall') {
+      appointmentDoc.hall = input.hall || 'Hall 1'
+      if (input.hallRef) appointmentDoc.hallRef = { _type: 'reference', _ref: input.hallRef }
+    } else if (input.kind === 'team') {
+      appointmentDoc.teamName = input.teamName || 'Ministry Team'
+      if (input.teamRef) appointmentDoc.teamRef = { _type: 'reference', _ref: input.teamRef }
+    }
+
+    await sanityWriteClient.createOrReplace(appointmentDoc)
+
+    revalidatePath('/dashboard', 'layout')
+    revalidatePath('/dashboard/executives')
+    revalidatePath('/dashboard/workers')
+    revalidatePath('/dashboard')
+
+    return {
+      ok: true,
+      imported: 1,
+      appointmentId: deterministicAppId,
+      unregisteredCount: 1,
+      chaplainDirectlyProvisioned: false,
+    }
+  } catch (err) {
+    console.error('[createManualExecutiveAppointment] error:', err)
+    return {
+      ok: false,
+      imported: 0,
+      unregisteredCount: 0,
+      chaplainDirectlyProvisioned: false,
+      error: 'Failed to create executive appointment. Please try again.',
+    }
+  }
+}
+
+/**
+ * CSGB manually approves a single-token name match between a pending
+ * executive appointment and a registered worker. After approval, the
+ * appointment is claimed and the worker's position is activated.
+ */
+export async function approveSuggestedExecutiveMatch(
+  input: { appointmentId: string; workerId: string }
+): Promise<{ ok: boolean; claimed: number; error?: string }> {
+  const auth = await verifyAuth()
+  if (!auth.ok) {
+    return { ok: false, claimed: 0, error: auth.error }
+  }
+
+  try {
+    const appointment = await sanityPrivateClient.fetch<{
+      _id: string
+      fullName: string
+      kind: 'csgb' | 'hall' | 'team'
+      rank?: string
+      office?: string
+      teamName?: string
+      hall?: string
+      csgbRole?: { _ref: string }
+      hallRef?: { _ref: string }
+      teamRef?: { _ref: string }
+      status?: string
+    }>(
+      `*[_type == "executiveAppointment" && _id == $id][0]{
+        _id, fullName, kind, rank, office, teamName, hall, csgbRole, hallRef, teamRef, status
+      }`,
+      { id: input.appointmentId }
+    )
+
+    if (!appointment || appointment.status !== 'pending_claim') {
+      return { ok: false, claimed: 0, error: 'Appointment not found or already claimed.' }
+    }
+
+    const worker = await sanityPrivateClient.fetch<{
+      _id: string
+      fullName?: string
+      positions?: Array<Record<string, unknown>>
+    }>(
+      `*[_type == "worker" && _id == $id][0]{ _id, fullName, positions }`,
+      { id: input.workerId }
+    )
+
+    if (!worker) {
+      return { ok: false, claimed: 0, error: 'Worker not found.' }
+    }
+
+    const approverName =
+      auth.session.name?.trim() ||
+      (typeof auth.session.worker?.fullName === 'string' ? auth.session.worker.fullName : '') ||
+      'Executive Council'
+    const approverId = String(auth.session.worker?._id || auth.session.id || '')
+    const approverRole = getLeaderPostTitle(auth.session)
+    const nowIso = new Date().toISOString()
+
+    // Build the claimed position
+    const newPos: Record<string, unknown> = {
+      _key: `pos_manual_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+      _type: 'executivePosition',
+      kind: appointment.kind,
+      status: 'approved',
+      rank: appointment.rank || 'lead',
+      submittedAt: nowIso,
+      decidedAt: nowIso,
+      decidedBy: approverName,
+      decidedById: approverId,
+      decidedByRole: approverRole,
+    }
+
+    if (appointment.kind === 'csgb') {
+      newPos.office = appointment.office || 'CSGB Executive'
+      if (appointment.csgbRole?._ref) newPos.csgbRole = { _type: 'reference', _ref: appointment.csgbRole._ref }
+    } else if (appointment.kind === 'hall') {
+      newPos.hall = appointment.hall || 'Hall 1'
+      if (appointment.hallRef?._ref) newPos.hallRef = { _type: 'reference', _ref: appointment.hallRef._ref }
+    } else if (appointment.kind === 'team') {
+      newPos.teamName = appointment.teamName || 'Ministry Team'
+      if (appointment.teamRef?._ref) newPos.team = { _type: 'reference', _ref: appointment.teamRef._ref }
+    }
+
+    const currentPositions = worker.positions || []
+    const filteredPositions = currentPositions.filter(
+      (p) => executivePositionSignature(p) !== executivePositionSignature(newPos)
+    )
+    const updatedPositions = [...filteredPositions, newPos]
+
+    const transaction = sanityWriteClient.transaction()
+    transaction.patch(input.workerId, {
+      set: { positions: updatedPositions, isExcoApproved: true },
+    })
+    transaction.patch(input.appointmentId, {
+      set: {
+        status: 'claimed',
+        registrationStatus: 'registered',
+        claimedBy: { _type: 'reference', _ref: input.workerId },
+        claimedAt: nowIso,
+      },
+    })
+    await transaction.commit()
+
+    revalidatePath('/dashboard', 'layout')
+    revalidatePath('/dashboard/executives')
+    revalidatePath('/dashboard/workers')
+    revalidatePath('/dashboard')
+
+    return { ok: true, claimed: 1 }
+  } catch (err) {
+    console.error('[approveSuggestedExecutiveMatch] error:', err)
+    return { ok: false, claimed: 0, error: 'Failed to approve match. Please try again.' }
+  }
+}
+
+/**
+ * Export the full executive/leadership roster as CSV or Excel.
+ * Includes both registered workers with positions and unregistered
+ * pending_claim appointments, with no distinction between CSV-imported
+ * and manually added leaders.
+ */
+export async function exportExecutiveRoster(format: 'csv' | 'xlsx' = 'csv'): Promise<{
+  ok: boolean
+  filename?: string
+  contentType?: string
+  data?: string | Buffer
+  error?: string
+}> {
+  const auth = await verifyAuth()
+  if (!auth.ok) {
+    return { ok: false, error: auth.error }
+  }
+
+  try {
+    const [workers, appointments] = await Promise.all([
+      sanityPrivateClient.fetch<Array<{
+        _id: string
+        fullName?: string
+        email?: string
+        verificationStatus?: string
+        status?: string
+        positions?: Array<Record<string, unknown>>
+      }>>(
+        `*[_type == "worker" && !(_id in path("drafts.**"))]{
+          _id, fullName, email, verificationStatus, status, positions
+        }`
+      ),
+      sanityPrivateClient.fetch<Array<{
+        _id: string
+        fullName?: string
+        email?: string
+        kind?: 'csgb' | 'hall' | 'team'
+        rank?: string
+        office?: string
+        teamName?: string
+        hall?: string
+        status?: string
+        registrationStatus?: string
+        createdAt?: string
+      }>>(
+        `*[_type == "executiveAppointment"]{
+          _id, fullName, email, kind, rank, office, teamName, hall, status, registrationStatus, createdAt
+        }`
+      ),
+    ])
+
+    const rows: Array<Record<string, string | undefined>> = []
+
+    // Registered workers with positions
+    for (const w of workers) {
+      const positions = (w.positions || []) as Array<Record<string, unknown>>
+      if (positions.length === 0) continue
+
+      for (const p of positions) {
+        const kind = p.kind as 'csgb' | 'hall' | 'team' | undefined
+        const rank = p.rank as 'lead' | 'assistant' | undefined
+        const office = p.office as string | undefined
+        const teamName = p.teamName as string | undefined
+        const hall = p.hall as string | undefined
+        const decidedBy = p.decidedBy as string | undefined
+        const decidedAt = p.decidedAt as string | undefined
+        const submittedAt = p.submittedAt as string | undefined
+        const positionStatus = p.status as string | undefined
+        if (positionStatus !== 'approved') continue
+        rows.push({
+          'Source': 'Registered Worker',
+          'Full Name': w.fullName,
+          'Email': w.email,
+          'Worker ID': w._id,
+          'Role Category': kind === 'csgb' ? 'CSGB Executive' : kind === 'hall' ? 'Hall Pastorate' : 'Ministry Team',
+          'Position/Office': office || teamName || hall || 'Executive Position',
+          'Rank': rank === 'assistant' ? 'Assistant' : 'Lead',
+          'Status': 'Active',
+          'Verification Status': w.verificationStatus || 'verified',
+          'Approved By': decidedBy || '',
+          'Approved At': decidedAt || submittedAt || '',
+        })
+      }
+    }
+
+    // Unregistered pending_claim appointments
+    for (const a of appointments) {
+      if (a.status !== 'pending_claim') continue
+      const kind = a.kind as 'csgb' | 'hall' | 'team' | undefined
+      const rank = a.rank as 'lead' | 'assistant' | undefined
+      const office = a.office as string | undefined
+      const teamName = a.teamName as string | undefined
+      const hall = a.hall as string | undefined
+      rows.push({
+        'Source': 'Reserved Appointment',
+        'Full Name': a.fullName,
+        'Email': a.email,
+        'Worker ID': '',
+        'Role Category': kind === 'csgb' ? 'CSGB Executive' : kind === 'hall' ? 'Hall Pastorate' : 'Ministry Team',
+        'Position/Office': office || teamName || hall || 'Executive Position',
+        'Rank': rank === 'assistant' ? 'Assistant' : 'Lead',
+        'Status': 'Pending Registration',
+        'Verification Status': '',
+        'Approved By': '',
+        'Approved At': a.createdAt || '',
+      })
+    }
+
+    const headers = [
+      'Source', 'Full Name', 'Email', 'Worker ID', 'Role Category', 'Position/Office',
+      'Rank', 'Status', 'Verification Status', 'Approved By', 'Approved At',
+    ]
+
+    const csvLines = [headers.join(',')]
+    for (const row of rows) {
+      const line = headers.map((h) => {
+        const val = String(row[h] || '')
+        // Escape quotes and wrap in quotes if contains comma/quote/newline
+        if (val.includes(',') || val.includes('"') || val.includes('\n')) {
+          return '"' + val.replace(/"/g, '""') + '"'
+        }
+        return val
+      }).join(',')
+      csvLines.push(line)
+    }
+
+    const csvContent = csvLines.join('\n')
+    const timestamp = new Date().toISOString().slice(0, 10)
+    const filename = `eccf_executive_roster_${timestamp}.${format}`
+
+    if (format === 'xlsx') {
+      const X = XLSX as any
+      const ws = X.utils.aoa_to_sheet([headers, ...rows.map((r) => headers.map((h) => r[h] || ''))])
+      const wb = X.utils.book_new()
+      X.utils.book_append_sheet(wb, ws, 'Executive Roster')
+      const buffer = X.write(wb, { type: 'buffer', bookType: 'xlsx' })
+      return {
+        ok: true,
+        filename,
+        contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        data: buffer,
+      }
+    }
+
+    return {
+      ok: true,
+      filename,
+      contentType: 'text/csv;charset=utf-8',
+      data: csvContent,
+    }
+  } catch (err) {
+    console.error('[exportExecutiveRoster] error:', err)
+    return { ok: false, error: 'Failed to export executive roster.' }
   }
 }

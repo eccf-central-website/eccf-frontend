@@ -1,4 +1,5 @@
 ﻿import 'server-only'
+import { isChaplainPrivilegeTitle } from './rbac'
 
 /**
  * Pure RBAC & Access Derivation Engine â€” lib/dashboard/access.ts
@@ -28,6 +29,7 @@ export interface WorkerPosition {
   hallId?: string
   hall?: string
   office?: string
+  systemRole?: 'chaplain' | string
   rank?: 'lead' | 'assistant'
   status: 'pending' | 'approved' | 'rejected'
   submittedAt?: string
@@ -99,6 +101,7 @@ export interface RawWorkerPosition {
   hallId?: string
   hall?: string
   office?: string
+  systemRole?: 'chaplain' | string
   rank?: 'lead' | 'assistant'
   status?: 'pending' | 'approved' | 'rejected'
   decidedBy?: string
@@ -220,6 +223,7 @@ export function deriveAccess(worker: RawWorkerDoc | null | undefined): WorkerAcc
       hallId,
       hall,
       office,
+      systemRole: pos.systemRole,
       rank: pos.rank || 'lead',
       status: pos.status || 'pending',
       decidedBy: pos.decidedBy,
@@ -287,8 +291,10 @@ export function deriveAccess(worker: RawWorkerDoc | null | undefined): WorkerAcc
     (Boolean(worker.canApproveExecutives) && !hasApprovedPositions)
 
   const isChaplain =
-    approvedPositions.some((p) => p.office?.toLowerCase().includes('chaplain')) ||
-    (!hasApprovedPositions && legacyIsExcoApproved && legacyExcoPosition?.toLowerCase().includes('chaplain')) ||
+    approvedPositions.some(
+      (p) => p.systemRole === 'chaplain' || isChaplainPrivilegeTitle(p.office)
+    ) ||
+    (!hasApprovedPositions && legacyIsExcoApproved && isChaplainPrivilegeTitle(legacyExcoPosition)) ||
     worker.role === 'chaplain'
 
   const isPrayerCoordinator =
@@ -313,6 +319,7 @@ export function deriveAccess(worker: RawWorkerDoc | null | undefined): WorkerAcc
     isPresident ||
     isVP ||
     isPrayerCoordinator ||
+    isChaplain ||
     approvedPositions.some(
       (p) =>
         p.kind === 'csgb' &&

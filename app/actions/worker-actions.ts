@@ -557,7 +557,7 @@ function isMockDataSource(): boolean {
 function actorLabel(session: NonNullable<Awaited<ReturnType<typeof getSession>>>): string {
   if (session.access?.isPresident) return 'Fellowship President'
   if (session.access?.isVPAdmin) return 'Vice President - Admin'
-  if (session.access?.isChaplain) return 'Fellowship Chaplain'
+  if (session.access?.isChaplain) return session.excoPosition || session.access?.titles?.[0] || 'Fellowship Chaplain'
   return session.access?.titles?.[0] || session.excoPosition || 'CSGB Executive'
 }
 

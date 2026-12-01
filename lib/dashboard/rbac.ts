@@ -186,6 +186,34 @@ const PERMISSIONS: Record<DashboardPermission, readonly WorkerRole[]> = {
   'stats:people': ['admin', 'team_lead', 'hall_rep'],
 }
 
+export function isChaplainPrivilegeTitle(value?: string | null): boolean {
+  const lower = (value || '').toLowerCase().trim()
+  if (!lower) return false
+  // Hall Pastors are strictly Hall Reps, never Chaplain-privilege leaders
+  if (/\bhall\b/.test(lower) && !lower.includes('chaplain')) return false
+
+  return (
+    lower.includes('chaplain') ||
+    lower.includes('presiding pastor') ||
+    lower.includes('senior pastor') ||
+    lower.includes('resident pastor') ||
+    lower.includes('associate pastor') ||
+    lower.includes('founding pastor') ||
+    lower.includes('pastor in charge') ||
+    lower.includes('pastor to the exco') ||
+    lower.includes('grand patron') ||
+    /\bpatron\b/.test(lower) ||
+    /\bpatroness\b/.test(lower) ||
+    /\bmatron\b/.test(lower) ||
+    lower.includes('clergy') ||
+    lower.includes('spiritual father') ||
+    lower.includes('spiritual mother') ||
+    lower.includes('spiritual advis') ||
+    lower.includes('father in the lord') ||
+    lower.includes('mother in the lord')
+  )
+}
+
 export function isPrayerTeamAdmin(
   session?: {
     role?: WorkerRole
@@ -200,6 +228,7 @@ export function isPrayerTeamAdmin(
       isPrayerCoordinator?: boolean
       isChaplain?: boolean
       leadsTeamKeys?: string[]
+      titles?: string[]
       [key: string]: unknown
     }
   } | null
@@ -207,10 +236,12 @@ export function isPrayerTeamAdmin(
   if (!session) return false
   if (session.access?.isCSGB || session.access?.isPresident || session.access?.isVP) return true
   if (session.role === 'admin') return true
-  if (session.access?.isChaplain) return true
-  const pos = (session.excoPosition || '').toLowerCase()
-  if (pos.includes('chaplain')) return true
+  if (session.access?.isChaplain || (session as { role?: string }).role === 'chaplain') return true
+  if (isChaplainPrivilegeTitle(session.excoPosition)) return true
+  const titles = (session.access?.titles as string[] | undefined) || []
+  if (titles.some((t) => isChaplainPrivilegeTitle(t))) return true
 
+  const pos = (session.excoPosition || '').toLowerCase()
   if (session.access?.isPrayerCoordinator) return true
   if (session.access?.leadsTeamKeys?.some((k) => Boolean(k && typeof k === 'string' && k.toLowerCase().includes('prayer')))) return true
   const leadingTeam = (session.leadingTeam || '').toLowerCase()
@@ -245,12 +276,12 @@ export function isWelfareTeamMember(
   if (session.role === 'admin') return true
   if (session.access?.isChaplain || (session as { role?: string }).role === 'chaplain') return true
 
-  const pos = (session.excoPosition || '').toLowerCase()
-  if (pos.includes('chaplain')) return true
+  if (isChaplainPrivilegeTitle(session.excoPosition)) return true
 
   const titles = (session.access?.titles as string[] | undefined) || []
-  if (titles.some((t) => Boolean(t && typeof t === 'string' && t.toLowerCase().includes('chaplain')))) return true
+  if (titles.some((t) => isChaplainPrivilegeTitle(t))) return true
 
+  const pos = (session.excoPosition || '').toLowerCase()
   if (session.access?.leadsTeamKeys?.some((k) => Boolean(k && typeof k === 'string' && k.toLowerCase().includes('welfare')))) return true
 
   const team = (session.team || '').toLowerCase()
@@ -272,13 +303,15 @@ export function isCSGBMember(
     teams?: string[] | null
     leadingTeam?: string | null
     excoPosition?: string | null
-    access?: { isPrayerCoordinator?: boolean; isCSGB?: boolean; [key: string]: unknown } | null
+    access?: { isPrayerCoordinator?: boolean; isCSGB?: boolean; isChaplain?: boolean; [key: string]: unknown } | null
   } | null
 ): boolean {
   if (!session) return false
   if (Boolean(session.access?.isCSGB)) return true
+  if (session.access?.isChaplain || session.role === 'chaplain') return true
   if (session.access?.isPrayerCoordinator) return true
   if (session.role === 'admin') return true
+  if (isChaplainPrivilegeTitle(session.excoPosition)) return true
   const position = (session.excoPosition || '').toLowerCase()
   const isAssistant = position.includes('assistant') || position.includes('asst')
   if (isAssistant && position.includes('prayer')) return false
