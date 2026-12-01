@@ -1920,8 +1920,9 @@ export async function reconcileRegisteredExecutives(): Promise<{
 export interface ManualExecutiveEntry {
   fullName: string
   email?: string
-  kind: 'csgb' | 'hall' | 'team'
+  kind: 'csgb' | 'hall' | 'team' | 'chaplain'
   office?: string
+  chaplainDesignation?: string
   csgbRoleRef?: string
   hall?: string
   hallRef?: string
@@ -1964,12 +1965,14 @@ export async function createManualExecutiveAppointment(
     // Chaplain: direct provisioning with immediate dashboard access
     // ------------------------------------------------------------------
     const isChaplain =
-      input.kind === 'csgb' &&
-      (Boolean(input.office?.toLowerCase().includes('chaplain')) ||
-        Boolean(input.csgbRoleRef?.includes('chaplain')) ||
-        cleanDisplayName.toLowerCase().includes('chaplain'))
+      input.kind === 'chaplain' ||
+      (input.kind === 'csgb' &&
+        (Boolean(input.office?.toLowerCase().includes('chaplain')) ||
+          Boolean(input.csgbRoleRef?.includes('chaplain')) ||
+          cleanDisplayName.toLowerCase().includes('chaplain')))
 
     if (isChaplain) {
+      const chaplainOffice = input.chaplainDesignation || input.office || 'Fellowship Chaplain'
       const nameParts = cleanDisplayName.trim().split(/\s+/)
       const firstName = nameParts[0] || 'Fellowship'
       const lastName = nameParts.length > 1 ? nameParts.slice(1).join(' ') : 'Chaplain'
@@ -1998,7 +2001,7 @@ export async function createManualExecutiveAppointment(
         decidedBy: approverName,
         decidedById: approverId,
         decidedByRole: approverRole,
-        office: input.office || 'Fellowship Chaplain',
+        office: chaplainOffice,
       }
 
       const directWorkerDoc: Record<string, unknown> & { _id: string } = {
@@ -2045,8 +2048,8 @@ export async function createManualExecutiveAppointment(
         decidedById: approverId,
         decidedByRole: approverRole,
         decidedAt: importedAt,
-        rawPosition: input.office || 'Fellowship Chaplain',
-        office: input.office || 'Fellowship Chaplain',
+        rawPosition: chaplainOffice,
+        office: chaplainOffice,
         claimedBy: { _type: 'reference', _ref: directWorkerId },
         claimedAt: importedAt,
       }

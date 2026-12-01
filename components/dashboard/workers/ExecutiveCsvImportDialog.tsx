@@ -138,6 +138,7 @@ export default function ExecutiveCsvImportDialog({
   const [isExporting, setIsExporting] = useState(false)
   const [manualEntryOpen, setManualEntryOpen] = useState(false)
   const [manualReviewOpen, setManualReviewOpen] = useState(false)
+  const [manualKind, setManualKind] = useState<'csgb' | 'hall' | 'team' | 'chaplain'>('team')
 
   const [, setPreviewData] = useState<PreviewSpreadsheetResult | null>(null)
   const [rows, setRows] = useState<ExecutivePreviewRow[]>([])
@@ -377,8 +378,9 @@ export default function ExecutiveCsvImportDialog({
   async function handleManualEntry(formData: {
     fullName: string
     email?: string
-    kind: 'csgb' | 'hall' | 'team'
+    kind: 'csgb' | 'hall' | 'team' | 'chaplain'
     office?: string
+    chaplainDesignation?: string
     csgbRoleRef?: string
     hall?: string
     hallRef?: string
@@ -1215,14 +1217,15 @@ export default function ExecutiveCsvImportDialog({
               handleManualEntry({
                 fullName: formData.get('fullName') as string,
                 email: (formData.get('email') as string) || undefined,
-                kind: (formData.get('kind') as 'csgb' | 'hall' | 'team') || 'team',
+                kind: (formData.get('kind') as 'csgb' | 'hall' | 'team' | 'chaplain') || 'team',
                 office: (formData.get('office') as string) || undefined,
+                chaplainDesignation: (formData.get('chaplainDesignation') as string) || undefined,
                 csgbRoleRef: undefined,
                 hall: (formData.get('hall') as string) || undefined,
                 hallRef: undefined,
                 teamName: (formData.get('teamName') as string) || undefined,
                 teamRef: undefined,
-                rank: ((formData.get('rank') as 'lead' | 'assistant') || 'lead'),
+                rank: manualKind === 'chaplain' ? 'lead' : ((formData.get('rank') as 'lead' | 'assistant') || 'lead'),
               })
             }}
             className="space-y-3"
@@ -1250,29 +1253,36 @@ export default function ExecutiveCsvImportDialog({
               </div>
               <div>
                 <Label htmlFor="manual-kind">Role Category</Label>
-                <Select defaultValue="team">
-                  <SelectTrigger id="manual-kind" name="kind" className="h-9">
+                <Select
+                  defaultValue="team"
+                  name="kind"
+                  onValueChange={(v) => setManualKind(v as 'csgb' | 'hall' | 'team' | 'chaplain')}
+                >
+                  <SelectTrigger id="manual-kind" className="h-9">
                     <SelectValue placeholder="Select category" />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="csgb">CSGB Executive</SelectItem>
                     <SelectItem value="hall">Hall Pastorate</SelectItem>
                     <SelectItem value="team">Ministry Team</SelectItem>
+                    <SelectItem value="chaplain">Chaplain (Direct Provision)</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
-              <div>
-                <Label htmlFor="manual-rank">Rank</Label>
-                <Select defaultValue="lead">
-                  <SelectTrigger id="manual-rank" name="rank" className="h-9">
-                    <SelectValue placeholder="Select rank" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="lead">Lead</SelectItem>
-                    <SelectItem value="assistant">Assistant</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
+              {manualKind !== 'chaplain' && (
+                <div>
+                  <Label htmlFor="manual-rank">Rank</Label>
+                  <Select defaultValue="lead" name="rank">
+                    <SelectTrigger id="manual-rank" name="rank" className="h-9">
+                      <SelectValue placeholder="Select rank" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="lead">Lead</SelectItem>
+                      <SelectItem value="assistant">Assistant</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
             </div>
             <div className="col-span-2">
               <Label htmlFor="manual-position">Position / Office / Team</Label>
@@ -1286,6 +1296,20 @@ export default function ExecutiveCsvImportDialog({
                 Examples: “General Secretary”, “Hall 3”, “Media Team”, “Fellowship Chaplain”
               </p>
             </div>
+            {manualKind === 'chaplain' && (
+              <div className="col-span-2">
+                <Label htmlFor="manual-chaplain-designation">Chaplain Designation</Label>
+                <Input
+                  id="manual-chaplain-designation"
+                  name="chaplainDesignation"
+                  placeholder="e.g. Patron · Grand Patron · Presiding Pastor"
+                  className="h-9"
+                />
+                <p className="text-[12px] text-muted-foreground">
+                  Chaplains are provisioned directly with dashboard access — no /register step required.
+                </p>
+              </div>
+            )}
           </form>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setManualEntryOpen(false)} disabled={isManuallyAdding}>
