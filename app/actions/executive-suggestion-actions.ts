@@ -15,7 +15,7 @@ import {
   normalizeTokensKey,
 } from '@/lib/executive-matching'
 import { executivePositionSignature, mergeExecutivePositions } from '@/lib/executive-positions'
-import { getLeaderPostTitle } from '@/lib/dashboard/rbac'
+import { getLeaderPostTitle, isChaplainPrivilegeTitle } from '@/lib/dashboard/rbac'
 
 
 export interface CsvImportResult {
@@ -47,6 +47,7 @@ export interface ExecutivePreviewRow {
   // Position mapping
   kind: 'csgb' | 'hall' | 'team' | 'unknown'
   office?: string
+  systemRole?: 'chaplain'
   csgbRoleRef?: string
   hall?: string
   hallRef?: string
@@ -81,6 +82,7 @@ export interface CommitImportItem {
   isNewWorker: boolean
   kind: 'csgb' | 'hall' | 'team'
   office?: string
+  systemRole?: 'chaplain'
   csgbRoleRef?: string
   hall?: string
   hallRef?: string
@@ -157,6 +159,15 @@ function capitalizeWords(str: string): string {
     .trim()
 }
 
+function formatSpecificOfficeTitle(rawValue: string, fallback = 'Fellowship Chaplain'): string {
+  const normalized = (rawValue || '').trim().replace(/\s+/g, ' ')
+  if (!normalized) return fallback
+  if (normalized === normalized.toLowerCase() || normalized === normalized.toUpperCase()) {
+    return capitalizeWords(normalized)
+  }
+  return normalized
+}
+
 /**
  * Intelligent position resolver: Maps raw spreadsheet position/role text
  * to exact Sanity canonical entities (csgbRole, teamUnit, hallResidence).
@@ -167,10 +178,12 @@ function parsePositionDetails(
   rawRank: string,
   csgbRoles: CsgbRoleLookupItem[],
   halls: HallLookupItem[],
-  teams: TeamLookupItem[]
+  teams: TeamLookupItem[],
+  rawPrivilege = ''
 ): {
   kind: 'csgb' | 'hall' | 'team'
   office?: string
+  systemRole?: 'chaplain'
   csgbRoleRef?: string
   hall?: string
   hallRef?: string
@@ -178,11 +191,14 @@ function parsePositionDetails(
   teamRef?: string
   rank: 'lead' | 'assistant'
 } | null {
-  const combined = `${rawType || ''} ${rawValue || ''}`.toLowerCase().replace(/[,;:]/g, ' ')
+  const effectiveValue = (rawValue || rawType || '').trim()
+  const combined = `${rawType || ''} ${effectiveValue} ${rawPrivilege || ''}`
+    .toLowerCase()
+    .replace(/[,;:]/g, ' ')
 
   // 1. Detect rank
   let rank: 'lead' | 'assistant' = 'lead'
-  const rankLower = (rawRank || '').toLowerCase()
+  const rankLower = (rawRank || '').toLowerCase().trim()
   if (
     rankLower === 'assistant' ||
     rankLower === 'asst' ||
@@ -193,6 +209,36 @@ function parsePositionDetails(
     combined.includes('associate')
   ) {
     rank = 'assistant'
+  }
+
+  // Explicit Chaplain system role / privilege (PositionType=chaplain or Privilege=chaplain)
+  // Always preserves the specific role title from PositionValue (e.g. "Presiding Pastor",
+  // "Grand Patron", "Patron") without overwriting it to "Chaplain".
+  const typeLower = (rawType || '').toLowerCase().trim()
+  const privLower = (rawPrivilege || '').toLowerCase().trim()
+  const isExplicitChaplainPrivilege =
+    typeLower.includes('chaplain') || privLower.includes('chaplain')
+
+  if (isExplicitChaplainPrivilege) {
+    const specificTitle = formatSpecificOfficeTitle(rawValue, 'Fellowship Chaplain')
+    return {
+      kind: 'csgb',
+      office: specificTitle,
+      systemRole: 'chaplain',
+      rank: rankLower === 'assistant' ? 'assistant' : 'lead',
+    }
+  }
+
+  // Known senior spiritual oversight / patronate titles automatically carry the
+  // system-recognized chaplain privilege while storing their exact CSV title.
+  if (isChaplainPrivilegeTitle(rawValue || rawType)) {
+    const specificTitle = formatSpecificOfficeTitle(rawValue || rawType, 'Fellowship Chaplain')
+    return {
+      kind: 'csgb',
+      office: specificTitle,
+      systemRole: 'chaplain',
+      rank: rankLower === 'assistant' ? 'assistant' : 'lead',
+    }
   }
 
   // 2. Check CSGB Offices
@@ -302,25 +348,7 @@ function parsePositionDetails(
     }
   }
 
-  // Fellowship Chaplain (Senior clergy / Patron executive)
-  if (
-    combined.includes('chaplain') ||
-    combined.includes('clergy') ||
-    combined.includes('patron') ||
-    combined.includes('pastor to the exco')
-  ) {
-    const csgbMatch =
-      csgbRoles.find((r) => r.title.toLowerCase().includes('chaplain')) ||
-      csgbRoles.find((r) => r._id === 'csgb-role-chaplain')
-    return {
-      kind: 'csgb',
-      office: 'Fellowship Chaplain',
-      csgbRoleRef: csgbMatch?._id || 'csgb-role-chaplain',
-      rank: 'lead',
-    }
-  }
-
-  // 3. Check Halls of Residence (Hall 1 - Hall 8)
+  // Check Halls of Residence (Hall 1 - Hall 8) — check before fallback pastor keywords
   if (combined.includes('hall') || combined.includes('pastor') || combined.includes('residence')) {
     const hallNumMatch = combined.match(/\b(?:hall|h)\s*([1-8])\b/i) || combined.match(/\b([1-8])\b/)
     const hallNum = hallNumMatch ? hallNumMatch[1] : null
@@ -560,6 +588,16 @@ export async function previewExecutiveSpreadsheet(
       const rawRank = getRowField(row, ['Rank', 'Position Rank', 'Level', 'Status'])
       const rawEmail = getRowField(row, ['Email', 'Worker Email', 'Email Address'])
       const rawHall = getRowField(row, ['Hall', 'Residence', 'Hall of Residence'])
+      const rawPrivilege = getRowField(row, [
+        'Privilege',
+        'Privileges',
+        'SystemRole',
+        'System Role',
+        'Access',
+        'AccessLevel',
+        'Access Level',
+        'Permission',
+      ])
 
       let candidateName = rawFullName
       if (!candidateName && (rawFirstName || rawLastName)) {
@@ -618,11 +656,12 @@ export async function previewExecutiveSpreadsheet(
       // Parse position details & link to canonical Sanity entities
       const posParsed = parsePositionDetails(
         rawPositionType,
-        rawPositionValue || rawPositionType,
+        rawPositionValue,
         rawRank,
         csgbRoles,
         halls,
-        teams
+        teams,
+        rawPrivilege
       )
 
       let status: 'valid' | 'warning' | 'error' = 'valid'
@@ -632,8 +671,8 @@ export async function previewExecutiveSpreadsheet(
         status = 'warning'
         statusMessage = 'Could not auto-match position. Defaults to Ministry Team Lead.'
         warningCount++
-      } else if (isNew && posParsed.office?.toLowerCase().includes('chaplain')) {
-        statusMessage = 'Fellowship Chaplain — will be provisioned directly with executive dashboard access (no student registration required).'
+      } else if (isNew && posParsed.systemRole === 'chaplain') {
+        statusMessage = `${posParsed.office || 'Executive leader'} (chaplain privilege) — will be provisioned directly with executive dashboard access (no student registration required).`
       }
 
       previewRows.push({
@@ -652,6 +691,7 @@ export async function previewExecutiveSpreadsheet(
 
         kind: posParsed?.kind || 'team',
         office: posParsed?.office,
+        systemRole: posParsed?.systemRole,
         csgbRoleRef: posParsed?.csgbRoleRef,
         hall: posParsed?.hall,
         hallRef: posParsed?.hallRef,
@@ -767,12 +807,14 @@ export async function commitExecutiveImport(payload: {
       _id: string
       fullName?: string
       email?: string
+      role?: string
       positions?: Array<Record<string, unknown>>
     }>>(
       `*[_type == "worker" && !(_id in path("drafts.**"))]{
         _id,
         fullName,
         email,
+        role,
         positions
       }`
     ),
@@ -870,12 +912,14 @@ export async function commitExecutiveImport(payload: {
   const workerMapByName = new Map<string, string>()
   const workerEmailsMap = new Map<string, string>()
   const workerPositionsMap = new Map<string, Array<Record<string, unknown>>>()
+  const workerRolesMap = new Map<string, string>()
   const workerIds = new Set<string>()
 
   for (const w of existingWorkers) {
     workerIds.add(w._id)
     if (w.fullName) workerMapByName.set(w.fullName.toLowerCase().trim(), w._id)
     if (w.email) workerEmailsMap.set(w._id, w.email.toLowerCase().trim())
+    if (w.role) workerRolesMap.set(w._id, w.role)
     workerPositionsMap.set(w._id, w.positions || [])
   }
 
@@ -943,7 +987,11 @@ export async function commitExecutiveImport(payload: {
 
   const workerPatches = new Map<
     string,
-    { workerId: string; positions: Array<Record<string, unknown>> }
+    {
+      workerId: string
+      positions: Array<Record<string, unknown>>
+      extraSet?: Record<string, unknown>
+    }
   >()
   const createdWorkerDocs = new Map<
     string,
@@ -993,6 +1041,25 @@ export async function commitExecutiveImport(payload: {
       item.csgbRoleRef = undefined
     }
 
+    // Chaplain is a system-recognized role/privilege; keep each leader's specific CSV office title
+    const isChaplainRole =
+      item.systemRole === 'chaplain' ||
+      isChaplainPrivilegeTitle(item.office) ||
+      Boolean(item.csgbRoleRef?.toLowerCase().includes('chaplain'))
+
+    if (isChaplainRole) {
+      item.kind = 'csgb'
+      item.systemRole = 'chaplain'
+      if (item.csgbRoleRef === 'csgb-role-chaplain') {
+        item.csgbRoleRef = undefined
+      }
+      if (!item.office || item.office.trim().toLowerCase() === 'csgb executive') {
+        item.office = 'Fellowship Chaplain'
+      } else {
+        item.office = formatSpecificOfficeTitle(item.office, 'Fellowship Chaplain')
+      }
+    }
+
     // Build the canonical new position object
     const newPos: Record<string, unknown> = {
       _key: `csv_pos_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
@@ -1010,6 +1077,9 @@ export async function commitExecutiveImport(payload: {
 
     if (item.kind === 'csgb') {
       newPos.office = item.office || 'CSGB Executive'
+      if (isChaplainRole) {
+        newPos.systemRole = 'chaplain'
+      }
       if (item.csgbRoleRef) {
         newPos.csgbRole = { _type: 'reference', _ref: item.csgbRoleRef }
       }
@@ -1054,7 +1124,9 @@ export async function commitExecutiveImport(payload: {
             normalizeTokensKey(extractNameTokens(cleanDisplayName)))
     )
 
-    if (occupant && !samePerson) {
+    // Multiple senior leaders may share the chaplain system privilege (or titles such as Patron);
+    // only single-holder student offices enforce exclusive seat occupancy.
+    if (!isChaplainRole && occupant && !samePerson) {
       skipped.push(
         `${cleanDisplayName}: ${positionTitle} is already held by ${occupant.name}. Relieve the current holder first, or correct the sheet.`
       )
@@ -1069,11 +1141,13 @@ export async function commitExecutiveImport(payload: {
         .update(`${cleanDisplayName.toLowerCase().trim()}|${roleSignature}`)
         .digest('hex')}`
 
-    // Reserve the role for the rest of this import so two rows cannot claim it.
-    occupiedRoles.set(roleSignature, {
-      name: cleanDisplayName,
-      workerId: targetWorkerId,
-    })
+    // Reserve non-chaplain roles for the rest of this import so two rows cannot claim the same seat.
+    if (!isChaplainRole) {
+      occupiedRoles.set(roleSignature, {
+        name: cleanDisplayName,
+        workerId: targetWorkerId,
+      })
+    }
 
     // A previously claimed appointment tells us which worker holds this role,
     // even if the row's name spelling no longer matches the worker document.
@@ -1103,6 +1177,9 @@ export async function commitExecutiveImport(payload: {
     if (targetEmail) appointmentDoc.email = targetEmail
     if (item.kind === 'csgb') {
       appointmentDoc.office = item.office || 'CSGB Executive'
+      if (isChaplainRole) {
+        appointmentDoc.systemRole = 'chaplain'
+      }
       if (item.csgbRoleRef) appointmentDoc.csgbRole = { _type: 'reference', _ref: item.csgbRoleRef }
     } else if (item.kind === 'hall') {
       appointmentDoc.hall = item.hall || 'Hall 1'
@@ -1123,7 +1200,30 @@ export async function commitExecutiveImport(payload: {
 
       const updatedPositions = [...filteredPositions, newPos]
       workerPositionsMap.set(targetWorkerId, updatedPositions)
-      workerPatches.set(targetWorkerId, { workerId: targetWorkerId, positions: updatedPositions })
+
+      const createdPendingDoc = createdWorkerDocs.get(targetWorkerId)
+      if (createdPendingDoc) {
+        createdPendingDoc.positions = updatedPositions
+        if (isChaplainRole) {
+          createdPendingDoc.excoPosition = positionTitle
+        }
+      } else {
+        const existingRole = workerRolesMap.get(targetWorkerId)
+        const extraSet: Record<string, unknown> | undefined = isChaplainRole
+          ? {
+              excoPosition: positionTitle,
+              role: existingRole === 'admin' ? 'admin' : 'chaplain',
+              isExco: true,
+              status: 'active',
+              verificationStatus: 'verified',
+            }
+          : undefined
+        workerPatches.set(targetWorkerId, {
+          workerId: targetWorkerId,
+          positions: updatedPositions,
+          extraSet,
+        })
+      }
 
       // Save appointment as claimed by the registered worker
       appointmentDoc.status = 'claimed'
@@ -1149,24 +1249,26 @@ export async function commitExecutiveImport(payload: {
         teamName: item.teamName,
         hallName: item.hall,
       })
-    } else if (
-      item.kind === 'csgb' &&
-      (Boolean(item.office?.toLowerCase().includes('chaplain')) ||
-        Boolean(item.csgbRoleRef?.includes('chaplain')) ||
-        cleanDisplayName.toLowerCase().includes('chaplain'))
-    ) {
-      // Chaplains are senior clergy / executive ministers who do NOT register as student workers.
-      // Directly provision their verified worker document and Clerk identity, and activate the appointment.
-      const nameParts = cleanDisplayName.trim().split(/\s+/)
-      const firstName = nameParts[0] || 'Fellowship'
-      const lastName = nameParts.length > 1 ? nameParts.slice(1).join(' ') : 'Chaplain'
+    } else if (isChaplainRole) {
+      // Leaders with chaplain system privilege do NOT register as student workers.
+      // Directly provision their verified worker document and Clerk identity with their specific CSV role.
+      const nameParts = cleanDisplayName.trim().split(/\s+/).filter(Boolean)
+      const firstName = nameParts[0] || 'Executive'
+      const lastName = nameParts.length > 1 ? nameParts.slice(1).join(' ') : ''
 
       let clerkUserId: string | undefined = undefined
       if (targetEmail && targetEmail.includes('@')) {
         try {
-          clerkUserId = await ensureClerkUserForWorkerEmail(targetEmail, firstName, lastName)
+          clerkUserId = await ensureClerkUserForWorkerEmail(
+            targetEmail,
+            firstName,
+            lastName || undefined
+          )
         } catch (clerkErr) {
-          console.warn('[commitExecutiveImport] Could not ensure Clerk user for Chaplain:', clerkErr)
+          console.warn(
+            `[commitExecutiveImport] Could not ensure Clerk user for ${positionTitle}:`,
+            clerkErr
+          )
         }
       }
 
@@ -1179,18 +1281,18 @@ export async function commitExecutiveImport(payload: {
         _type: 'worker',
         fullName: cleanDisplayName,
         firstName,
-        lastName,
+        ...(lastName ? { lastName } : {}),
         email: targetEmail || undefined,
         clerkUserId: clerkUserId || undefined,
-        role: 'team_lead',
-        excoPosition: 'Fellowship Chaplain',
+        role: 'chaplain',
+        excoPosition: positionTitle,
         isExco: true,
         isExcoApproved: true,
         verificationStatus: 'verified',
         status: 'active',
         positions: [newPos],
         updateLog: [
-          `Provisioned directly as Fellowship Chaplain via Executive CSV import on ${importedAt} by ${approverName} (${approverRole})`,
+          `Provisioned directly as ${positionTitle} (chaplain privilege) via Executive CSV import on ${importedAt} by ${approverName} (${approverRole})`,
         ],
       }
 
@@ -1199,6 +1301,8 @@ export async function commitExecutiveImport(payload: {
         directWorkerDoc as { _id: string; _type: string } & Record<string, unknown>
       )
       workerIds.add(directWorkerId)
+      if (cleanDisplayName) workerMapByName.set(cleanDisplayName.toLowerCase().trim(), directWorkerId)
+      workerPositionsMap.set(directWorkerId, [newPos])
       if (targetEmail) workerEmailsMap.set(directWorkerId, targetEmail)
 
       // Appointment is immediately claimed & registered
@@ -1219,9 +1323,9 @@ export async function commitExecutiveImport(payload: {
         profileEmailKey:
           targetEmail && targetEmail.includes('@') ? `email:${targetEmail}` : undefined,
         profileNameKey: `name:${normalizedKey}`,
-        positionTitle: 'Fellowship Chaplain',
+        positionTitle,
         kind: 'csgb',
-        rank: 'lead',
+        rank: item.rank || 'lead',
       })
     } else if (includeUnregistered) {
       // Reserve the role for a leader who has not registered on /register yet.
@@ -1259,7 +1363,12 @@ export async function commitExecutiveImport(payload: {
   // a single bad row cannot block the rest of the roster.
   // ---------------------------------------------------------------------------
   type WriteMutation =
-    | { type: 'worker'; workerId: string; positions: Array<Record<string, unknown>> }
+    | {
+        type: 'worker'
+        workerId: string
+        positions: Array<Record<string, unknown>>
+        extraSet?: Record<string, unknown>
+      }
     | {
         type: 'createWorker'
         documentId: string
@@ -1276,6 +1385,7 @@ export async function commitExecutiveImport(payload: {
       type: 'worker' as const,
       workerId: patch.workerId,
       positions: patch.positions,
+      extraSet: patch.extraSet,
     })),
     ...Array.from(createdWorkerDocs.entries(), ([documentId, doc]) => ({
       type: 'createWorker' as const,
@@ -1300,7 +1410,11 @@ export async function commitExecutiveImport(payload: {
       for (const mutation of chunk) {
         if (mutation.type === 'worker') {
           transaction.patch(mutation.workerId, {
-            set: { positions: mutation.positions, isExcoApproved: true },
+            set: {
+              positions: mutation.positions,
+              isExcoApproved: true,
+              ...(mutation.extraSet || {}),
+            },
           })
         } else if (mutation.type === 'createWorker') {
           transaction.createOrReplace(mutation.doc)
@@ -1323,7 +1437,11 @@ export async function commitExecutiveImport(payload: {
           if (mutation.type === 'worker') {
             await sanityWriteClient
               .patch(mutation.workerId)
-              .set({ positions: mutation.positions, isExcoApproved: true })
+              .set({
+                positions: mutation.positions,
+                isExcoApproved: true,
+                ...(mutation.extraSet || {}),
+              })
               .commit()
             writtenWorkerIds.add(mutation.workerId)
           } else if (mutation.type === 'createWorker') {
@@ -1345,9 +1463,10 @@ export async function commitExecutiveImport(payload: {
     }
 
     imported++
-    matchedCount++
     if (createdWorkerDocs.has(entry.workerId)) {
       createdCount++
+    } else {
+      matchedCount++
     }
 
     if (!writtenAppointmentIds.has(entry.appointmentId)) {
@@ -1962,27 +2081,34 @@ export async function createManualExecutiveAppointment(
 
   try {
     // ------------------------------------------------------------------
-    // Chaplain: direct provisioning with immediate dashboard access
+    // Chaplain privilege: direct provisioning with immediate dashboard access
+    // while preserving the leader's specific CSV/manual role title.
     // ------------------------------------------------------------------
+    const rawChaplainTitle = (input.chaplainDesignation || input.office || '').trim()
     const isChaplain =
       input.kind === 'chaplain' ||
-      (input.kind === 'csgb' &&
-        (Boolean(input.office?.toLowerCase().includes('chaplain')) ||
-          Boolean(input.csgbRoleRef?.includes('chaplain')) ||
-          cleanDisplayName.toLowerCase().includes('chaplain')))
+      isChaplainPrivilegeTitle(rawChaplainTitle) ||
+      Boolean(input.csgbRoleRef?.toLowerCase().includes('chaplain'))
 
     if (isChaplain) {
-      const chaplainOffice = input.chaplainDesignation || input.office || 'Fellowship Chaplain'
-      const nameParts = cleanDisplayName.trim().split(/\s+/)
-      const firstName = nameParts[0] || 'Fellowship'
-      const lastName = nameParts.length > 1 ? nameParts.slice(1).join(' ') : 'Chaplain'
+      const chaplainOffice = formatSpecificOfficeTitle(rawChaplainTitle, 'Fellowship Chaplain')
+      const nameParts = cleanDisplayName.trim().split(/\s+/).filter(Boolean)
+      const firstName = nameParts[0] || 'Executive'
+      const lastName = nameParts.length > 1 ? nameParts.slice(1).join(' ') : ''
 
       let clerkUserId: string | undefined = undefined
       if (targetEmail && targetEmail.includes('@')) {
         try {
-          clerkUserId = await ensureClerkUserForWorkerEmail(targetEmail, firstName, lastName)
+          clerkUserId = await ensureClerkUserForWorkerEmail(
+            targetEmail,
+            firstName,
+            lastName || undefined
+          )
         } catch (clerkErr) {
-          console.warn('[createManualExecutiveAppointment] Clerk user for Chaplain:', clerkErr)
+          console.warn(
+            `[createManualExecutiveAppointment] Clerk user for ${chaplainOffice}:`,
+            clerkErr
+          )
         }
       }
 
@@ -1994,6 +2120,7 @@ export async function createManualExecutiveAppointment(
         _key: `manual_pos_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
         _type: 'executivePosition',
         kind: 'csgb',
+        systemRole: 'chaplain',
         status: 'approved',
         rank: 'lead',
         submittedAt: importedAt,
@@ -2009,18 +2136,18 @@ export async function createManualExecutiveAppointment(
         _type: 'worker',
         fullName: cleanDisplayName,
         firstName,
-        lastName,
+        ...(lastName ? { lastName } : {}),
         email: targetEmail || undefined,
         clerkUserId: clerkUserId || undefined,
-        role: 'team_lead',
-        excoPosition: 'Fellowship Chaplain',
+        role: 'chaplain',
+        excoPosition: chaplainOffice,
         isExco: true,
         isExcoApproved: true,
         verificationStatus: 'verified',
         status: 'active',
         positions: [newPos],
         updateLog: [
-          `Provisioned directly as Fellowship Chaplain via manual entry on ${importedAt} by ${approverName} (${approverRole})`,
+          `Provisioned directly as ${chaplainOffice} (chaplain privilege) via manual entry on ${importedAt} by ${approverName} (${approverRole})`,
         ],
       }
 
@@ -2037,6 +2164,7 @@ export async function createManualExecutiveAppointment(
         fullName: cleanDisplayName,
         normalizedName: normalizedKey,
         kind: 'csgb',
+        systemRole: 'chaplain',
         rank: 'lead',
         status: 'claimed',
         registrationStatus: 'registered',
@@ -2053,10 +2181,32 @@ export async function createManualExecutiveAppointment(
         claimedBy: { _type: 'reference', _ref: directWorkerId },
         claimedAt: importedAt,
       }
-      if (input.csgbRoleRef) appointmentDoc.csgbRole = { _type: 'reference', _ref: input.csgbRoleRef }
+      if (input.csgbRoleRef && input.csgbRoleRef !== 'csgb-role-chaplain') {
+        appointmentDoc.csgbRole = { _type: 'reference', _ref: input.csgbRoleRef }
+      }
       if (targetEmail) appointmentDoc.email = targetEmail
 
       await sanityWriteClient.createOrReplace(appointmentDoc as Parameters<typeof sanityWriteClient.createOrReplace>[0])
+
+      if (targetEmail && targetEmail.includes('@')) {
+        const emailResult = await sendExecutiveAppointmentEmail({
+          recipientName: cleanDisplayName,
+          recipientEmail: targetEmail,
+          positionTitle: chaplainOffice,
+          category: 'csgb',
+          rank: 'lead',
+        }).catch((err) => {
+          console.error('[createManualExecutiveAppointment] Email dispatch error:', err)
+          return { ok: false }
+        })
+
+        if (emailResult.ok) {
+          await patchPrivateDocument(deterministicAppId)
+            .set({ guidanceEmailSentAt: importedAt })
+            .commit()
+            .catch(() => {})
+        }
+      }
 
       revalidatePath('/dashboard', 'layout')
       revalidatePath('/dashboard/executives')
@@ -2231,6 +2381,7 @@ export async function approveSuggestedExecutiveMatch(
       kind: 'csgb' | 'hall' | 'team'
       rank?: string
       office?: string
+      systemRole?: string
       teamName?: string
       hall?: string
       csgbRole?: { _ref: string }
@@ -2239,7 +2390,7 @@ export async function approveSuggestedExecutiveMatch(
       status?: string
     }>(
       `*[_type == "executiveAppointment" && _id == $id][0]{
-        _id, fullName, kind, rank, office, teamName, hall, csgbRole, hallRef, teamRef, status
+        _id, fullName, kind, rank, office, systemRole, teamName, hall, csgbRole, hallRef, teamRef, status
       }`,
       { id: input.appointmentId }
     )
@@ -2283,9 +2434,19 @@ export async function approveSuggestedExecutiveMatch(
       decidedByRole: approverRole,
     }
 
+    const isChaplainMatch =
+      appointment.systemRole === 'chaplain' ||
+      isChaplainPrivilegeTitle(appointment.office) ||
+      Boolean(appointment.csgbRole?._ref?.toLowerCase().includes('chaplain'))
+
     if (appointment.kind === 'csgb') {
       newPos.office = appointment.office || 'CSGB Executive'
-      if (appointment.csgbRole?._ref) newPos.csgbRole = { _type: 'reference', _ref: appointment.csgbRole._ref }
+      if (isChaplainMatch) {
+        newPos.systemRole = 'chaplain'
+      }
+      if (appointment.csgbRole?._ref && appointment.csgbRole._ref !== 'csgb-role-chaplain') {
+        newPos.csgbRole = { _type: 'reference', _ref: appointment.csgbRole._ref }
+      }
     } else if (appointment.kind === 'hall') {
       newPos.hall = appointment.hall || 'Hall 1'
       if (appointment.hallRef?._ref) newPos.hallRef = { _type: 'reference', _ref: appointment.hallRef._ref }
@@ -2302,7 +2463,13 @@ export async function approveSuggestedExecutiveMatch(
 
     const transaction = sanityWriteClient.transaction()
     transaction.patch(input.workerId, {
-      set: { positions: updatedPositions, isExcoApproved: true },
+      set: {
+        positions: updatedPositions,
+        isExcoApproved: true,
+        ...(isChaplainMatch && appointment.office
+          ? { excoPosition: appointment.office, role: 'chaplain', isExco: true }
+          : {}),
+      },
     })
     transaction.patch(input.appointmentId, {
       set: {

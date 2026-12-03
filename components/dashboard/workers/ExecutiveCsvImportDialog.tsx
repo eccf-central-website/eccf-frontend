@@ -65,6 +65,7 @@ import {
   type CommitImportResult,
 } from '@/app/actions/executive-suggestion-actions'
 import { toastSuccess, toastError } from '@/lib/dashboard/toast'
+import { isChaplainPrivilegeTitle } from '@/lib/dashboard/rbac'
 import { cn } from '@/lib/utils'
 
 const MAX_FILE_BYTES = 4 * 1024 * 1024 // 4 MB
@@ -73,7 +74,9 @@ const ACCEPT = '.csv,.xlsx,.xls'
 const TEMPLATE_CSV = [
   'FullName,PositionType,PositionValue,Rank,Email',
   'Ada Osaretin,csgb,General Secretary,lead,ada.osaretin@example.com',
-  'Pastor Samuel Ojo,csgb,Fellowship Chaplain,lead,samuel.ojo@example.com',
+  'Pastor Samuel Ojo,chaplain,Presiding Pastor,lead,samuel.ojo@example.com',
+  'Chief Adeyemi Bello,chaplain,Grand Patron,lead,adeyemi.bello@example.com',
+  'Dr. Grace Nwankwo,chaplain,Patron,lead,grace.nwankwo@example.com',
   'Emeka Nwosu,hall,Hall 1,lead,emeka.nwosu@example.com',
   'Grace Iyoha,hall,Hall 2,assistant,grace.iyoha@example.com',
   'Tunde Bakare,team,Media,lead,tunde.bakare@example.com',
@@ -85,7 +88,17 @@ interface ExecutiveCsvImportDialogProps {
   variant?: ButtonProps['variant']
 }
 
-function renderRoleCategoryBadge(kind: ExecutivePreviewRow['kind']) {
+function renderRoleCategoryBadge(
+  kind: ExecutivePreviewRow['kind'],
+  systemRole?: ExecutivePreviewRow['systemRole']
+) {
+  if (systemRole === 'chaplain') {
+    return (
+      <StatusBadge variant="gold" dot className="w-fit">
+        Chaplain Privilege
+      </StatusBadge>
+    )
+  }
   switch (kind) {
     case 'csgb':
       return (
@@ -334,6 +347,7 @@ export default function ExecutiveCsvImportDialog({
       isNewWorker: r.isNewWorker,
       kind: r.kind === 'unknown' ? 'team' : r.kind,
       office: r.office,
+      systemRole: r.systemRole,
       csgbRoleRef: r.csgbRoleRef,
       hall: r.hall,
       hallRef: r.hallRef,
@@ -395,7 +409,9 @@ export default function ExecutiveCsvImportDialog({
       if (res.ok) {
         setManualEntryOpen(false)
         if (res.chaplainDirectlyProvisioned) {
-          toastSuccess(`Chaplain "${formData.fullName}" provisioned with immediate dashboard access.`)
+          const roleLabel =
+            formData.chaplainDesignation?.trim() || formData.office?.trim() || 'Fellowship Chaplain'
+          toastSuccess(`"${formData.fullName}" (${roleLabel}) provisioned with immediate dashboard access.`)
         } else {
           toastSuccess(`Appointment reserved for "${formData.fullName}". They will be activated when they register on /register.`)
         }
@@ -576,13 +592,14 @@ export default function ExecutiveCsvImportDialog({
 
                 <Select
                   defaultValue="export"
+                  disabled={isExporting}
                   onValueChange={(v) => {
                     if (v === 'csv') handleExport('csv');
                     if (v === 'xlsx') handleExport('xlsx');
                   }}
                 >
                   <SelectTrigger className="min-h-10 px-3 text-[13px] font-semibold">
-                    <SelectValue placeholder="Export" />
+                    <SelectValue placeholder={isExporting ? 'Exporting…' : 'Export'} />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="csv">
@@ -789,7 +806,8 @@ export default function ExecutiveCsvImportDialog({
                 {[
                   'Full Name (any word order)',
                   'Email (recommended — links role directly)',
-                  'Position / Office / Role (auto-maps CSGB, Hall, Team)',
+                  'PositionType (csgb · hall · team · chaplain)',
+                  'Position / Office / Role (e.g. Presiding Pastor, Patron)',
                   'Rank (lead · assistant, optional)',
                   'Hall (optional)',
                 ].map((col) => (
@@ -1026,7 +1044,7 @@ export default function ExecutiveCsvImportDialog({
                                 >
                                   Registered Worker
                                 </StatusBadge>
-                              ) : row.office?.toLowerCase().includes('chaplain') ? (
+                              ) : row.systemRole === 'chaplain' || isChaplainPrivilegeTitle(row.office) ? (
                                 <StatusBadge
                                   variant="gold"
                                   icon={<Check className="h-3.5 w-3.5" aria-hidden="true" />}
@@ -1052,27 +1070,33 @@ export default function ExecutiveCsvImportDialog({
                               <span className="font-medium text-foreground">
                                 {row.office || row.hall || row.teamName || row.rawPosition}
                               </span>
-                              {renderRoleCategoryBadge(row.kind)}
+                              {renderRoleCategoryBadge(row.kind, row.systemRole)}
                             </div>
                           </td>
 
                           {/* Rank Toggle */}
                           <td className="py-3 px-3">
-                            <button
-                              type="button"
-                              onClick={() => handleToggleRank(row.rowId)}
-                              aria-label={`Toggle rank for ${row.rawName}, currently ${row.rank === 'lead' ? 'Lead' : 'Assistant'}`}
-                              className={cn(
-                                'min-h-10 px-3 rounded-[var(--radius-control)] text-[13px] font-semibold transition-colors inline-flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                                row.rank === 'lead'
-                                  ? 'bg-primary/10 text-accent-foreground dark:text-primary'
-                                  : 'bg-surface-raised text-muted-foreground hover:text-foreground'
-                              )}
-                              title="Click to toggle Lead / Assistant"
-                            >
-                              <span>{row.rank === 'lead' ? 'Lead' : 'Assistant'}</span>
-                              <RotateCcw className="h-3.5 w-3.5 opacity-70" aria-hidden="true" />
-                            </button>
+                            {row.systemRole === 'chaplain' ? (
+                              <span className="min-h-10 px-3 rounded-[var(--radius-control)] text-[13px] font-semibold inline-flex items-center bg-gold/15 text-gold-foreground dark:text-gold">
+                                Direct Access
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => handleToggleRank(row.rowId)}
+                                aria-label={`Toggle rank for ${row.rawName}, currently ${row.rank === 'lead' ? 'Lead' : 'Assistant'}`}
+                                className={cn(
+                                  'min-h-10 px-3 rounded-[var(--radius-control)] text-[13px] font-semibold transition-colors inline-flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                                  row.rank === 'lead'
+                                    ? 'bg-primary/10 text-accent-foreground dark:text-primary'
+                                    : 'bg-surface-raised text-muted-foreground hover:text-foreground'
+                                )}
+                                title="Click to toggle Lead / Assistant"
+                              >
+                                <span>{row.rank === 'lead' ? 'Lead' : 'Assistant'}</span>
+                                <RotateCcw className="h-3.5 w-3.5 opacity-70" aria-hidden="true" />
+                              </button>
+                            )}
                           </td>
 
                           {/* Status */}
@@ -1113,7 +1137,7 @@ export default function ExecutiveCsvImportDialog({
                   <p className="text-[13px] text-muted-foreground mt-0.5 tabular-nums">
                     {commitResult.matchedCount} mapped to registered workers
                     {commitResult.createdCount > 0 &&
-                      ` · ${commitResult.createdCount} executive account${commitResult.createdCount === 1 ? '' : 's'} provisioned directly (Chaplain)`}
+                      ` · ${commitResult.createdCount} direct executive account${commitResult.createdCount === 1 ? '' : 's'} provisioned (chaplain privilege)`}
                     {commitResult.unregisteredCount > 0 &&
                       ` · ${commitResult.unregisteredCount} unregistered appointment${commitResult.unregisteredCount === 1 ? '' : 's'} reserved (activates on registration)`}
                     {commitResult.emailsSent > 0 &&
@@ -1245,7 +1269,7 @@ export default function ExecutiveCsvImportDialog({
               <div>
                 <Label htmlFor="manual-kind">Role Category</Label>
                 <Select
-                  defaultValue="team"
+                  value={manualKind}
                   name="kind"
                   onValueChange={(v) => setManualKind(v as 'csgb' | 'hall' | 'team' | 'chaplain')}
                 >
@@ -1256,7 +1280,7 @@ export default function ExecutiveCsvImportDialog({
                     <SelectItem value="csgb">CSGB Executive</SelectItem>
                     <SelectItem value="hall">Hall Pastorate</SelectItem>
                     <SelectItem value="team">Ministry Team</SelectItem>
-                    <SelectItem value="chaplain">Chaplain (Direct Provision)</SelectItem>
+                    <SelectItem value="chaplain">Chaplain Privilege (Direct Access)</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -1275,29 +1299,31 @@ export default function ExecutiveCsvImportDialog({
                 </div>
               )}
             </div>
-            <div className="col-span-2">
-              <Label htmlFor="manual-position">Position / Office / Team</Label>
-              <Input
-                id="manual-position"
-                name="office"
-                placeholder="e.g. General Secretary · Hall 3 · Media Team"
-                className="h-9"
-              />
-              <p className="text-[12px] text-muted-foreground">
-                Examples: “General Secretary”, “Hall 3”, “Media Team”, “Fellowship Chaplain”
-              </p>
-            </div>
-            {manualKind === 'chaplain' && (
+            {manualKind === 'chaplain' ? (
               <div className="col-span-2">
-                <Label htmlFor="manual-chaplain-designation">Chaplain Designation</Label>
+                <Label htmlFor="manual-chaplain-designation">Specific Role / Office Title</Label>
                 <Input
                   id="manual-chaplain-designation"
                   name="chaplainDesignation"
-                  placeholder="e.g. Patron · Grand Patron · Presiding Pastor"
+                  placeholder="e.g. Presiding Pastor · Grand Patron · Patron"
+                  required
                   className="h-9"
                 />
-                <p className="text-[12px] text-muted-foreground">
-                  Chaplains are provisioned directly with dashboard access — no /register step required.
+                <p className="text-[12px] text-muted-foreground mt-1">
+                  Grants Chaplain system privilege while preserving this exact role title (no /register step required).
+                </p>
+              </div>
+            ) : (
+              <div className="col-span-2">
+                <Label htmlFor="manual-position">Position / Office / Team</Label>
+                <Input
+                  id="manual-position"
+                  name="office"
+                  placeholder="e.g. General Secretary · Hall 3 · Media Team"
+                  className="h-9"
+                />
+                <p className="text-[12px] text-muted-foreground mt-1">
+                  Examples: “General Secretary”, “Hall 3”, “Media Team”
                 </p>
               </div>
             )}

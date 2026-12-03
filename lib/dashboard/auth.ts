@@ -263,7 +263,13 @@ export async function getSession(): Promise<DashboardSession | null> {
 
   const leadingTeamObj = worker.leadingTeam
   const leadingTeam = typeof leadingTeamObj === 'string' ? leadingTeamObj : leadingTeamObj?.name
-  const excoPosition = (typeof worker.excoPosition === 'string' ? worker.excoPosition : undefined) || access.titles[0]
+  const approvedCsgbOffice = access.positions.find(
+    (p) => p.status === 'approved' && p.kind === 'csgb'
+  )?.office
+  const excoPosition =
+    approvedCsgbOffice ||
+    (typeof worker.excoPosition === 'string' ? worker.excoPosition : undefined) ||
+    access.titles[0]
   const hall = (typeof worker.hall === 'string' ? worker.hall : undefined) || access.repsHalls[0]
 
   return {

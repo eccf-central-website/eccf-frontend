@@ -96,6 +96,7 @@ interface ReservedExecutiveAppointment {
   kind: 'csgb' | 'hall' | 'team'
   rank?: 'lead' | 'assistant'
   office?: string
+  systemRole?: 'chaplain' | string
   hall?: string
   teamName?: string
   importedAt?: string
@@ -895,6 +896,7 @@ export async function listExecutives(session?: ECCFSession): Promise<ExecutiveRo
         key: appointment._id,
         kind: appointment.kind,
         office: appointment.office,
+        systemRole: appointment.systemRole,
         csgbRoleTitle: appointment.csgbRoleTitle || appointment.office,
         csgbRoleRef: appointment.csgbRoleRef,
         hall: appointment.hall,
