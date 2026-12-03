@@ -147,7 +147,6 @@ function ClerkLoginCard() {
       <SignIn
         routing="path"
         path="/login"
-        signUpUrl="/sign-up"
         afterSignInUrl="/dashboard"
         appearance={appearance}
       />

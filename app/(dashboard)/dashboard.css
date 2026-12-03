@@ -238,13 +238,34 @@
   box-shadow: none !important;
 }
 
+/* Never clip overhanging badges ("Last used"), focus rings, or button glow shadows */
+[data-clerk-canvas] .cl-rootBox,
+[data-clerk-canvas] .cl-cardBox,
+[data-clerk-canvas] .cl-card,
+[data-clerk-canvas] .cl-main,
+[data-clerk-canvas] .cl-socialButtonsRoot,
+[data-clerk-canvas] .cl-socialButtons,
+[data-clerk-canvas] .cl-socialButtonsBlockButton,
+[data-clerk-canvas] .cl-form,
+[data-clerk-canvas] .cl-formFieldRow,
+[data-clerk-canvas] .cl-formField,
+[data-clerk-canvas] .cl-footer {
+  overflow: visible !important;
+}
+
 [data-clerk-canvas] .cl-card {
+  margin: 0 !important;
   padding: 0 !important;
   width: 100% !important;
 }
 
 [data-clerk-canvas] .cl-cardBox {
   width: 100% !important;
+}
+
+/* Keep Exco sign-in invite-only: hide public self-serve Sign-Up prompt */
+[data-clerk-canvas] .cl-footerAction {
+  display: none !important;
 }
 
 /* Keep Clerk's "Secured by Clerk" watermark quiet and legible in both themes */
@@ -257,6 +278,7 @@
   color: #0066b8 !important;
   border: none !important;
   box-shadow: none !important;
+  inset-inline-end: 10px !important;
 }
 
 .dark [data-clerk-canvas] .cl-badge {
@@ -317,7 +339,7 @@
   border: none !important;
   background-image: linear-gradient(135deg, #006ec4 0%, #008ef5 100%) !important;
   color: #ffffff !important;
-  box-shadow: 0 10px 26px -6px rgba(0, 125, 230, 0.38) !important;
+  box-shadow: 0 6px 16px -4px rgba(0, 125, 230, 0.28) !important;
 }
 
 /* Ensure minimum 16px on text fields so iOS Safari never auto-zooms */

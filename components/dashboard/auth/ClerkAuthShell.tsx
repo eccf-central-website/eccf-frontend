@@ -67,19 +67,19 @@ export function useClerkAuthAppearance() {
         fontFamilyButtons: 'var(--font-work-sans), system-ui, sans-serif',
       },
       elements: {
-        rootBox: 'w-full flex justify-center',
-        cardBox: 'w-full bg-transparent border-0 shadow-none rounded-none',
-        card: 'w-full bg-transparent border-0 shadow-none rounded-none p-0 gap-6',
+        rootBox: 'w-full flex justify-center overflow-visible',
+        cardBox: 'w-full bg-transparent border-0 shadow-none rounded-none overflow-visible',
+        card: 'w-full bg-transparent border-0 shadow-none rounded-none p-0 m-0 gap-6 overflow-visible',
         header: 'items-center text-center gap-2 mb-1',
         logoBox: 'hidden',
         headerTitle:
           'font-heading font-normal text-[1.875rem] sm:text-[2.25rem] leading-tight tracking-tight text-foreground',
         headerSubtitle:
           'text-sm sm:text-[15px] text-muted-foreground font-normal leading-relaxed max-w-sm mx-auto',
-        main: 'gap-5',
-        socialButtons: 'gap-3',
+        main: 'gap-5 overflow-visible',
+        socialButtons: 'gap-3 overflow-visible',
         socialButtonsBlockButton:
-          'h-[54px] w-full rounded-2xl border-0 px-5 font-medium transition-all duration-150 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/25',
+          'h-[54px] w-full rounded-2xl border-0 px-5 overflow-visible font-medium transition-all duration-150 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/25',
         socialButtonsBlockButtonText: 'text-[15px] font-medium text-foreground',
         badge:
           'bg-[#dff0ff] text-[#0066b8] dark:bg-[#102a46] dark:text-[#7cc4ff] border-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold shadow-none',
@@ -87,7 +87,7 @@ export function useClerkAuthAppearance() {
         dividerLine: 'bg-foreground/10',
         dividerText:
           'text-muted-foreground/75 text-[11px] font-mono font-semibold uppercase tracking-[0.18em] px-2',
-        form: 'gap-5',
+        form: 'gap-5 overflow-visible',
         formFieldRow: 'gap-4',
         formField: 'gap-2',
         formFieldLabelRow: 'mb-0',
@@ -99,11 +99,11 @@ export function useClerkAuthAppearance() {
         formFieldInputShowPasswordButton:
           'border-0 bg-transparent text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 rounded-xl',
         formButtonPrimary:
-          'h-[54px] w-full rounded-2xl border-0 bg-gradient-to-r from-[#006ec4] to-[#008ef5] hover:brightness-110 active:scale-[0.99] text-white font-semibold text-[15px] tracking-wide shadow-[0_8px_22px_-4px_rgba(0,130,235,0.36)] transition-all duration-150 mt-1 mb-2 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/35',
+          'h-[54px] w-full rounded-2xl border-0 bg-gradient-to-r from-[#006ec4] to-[#008ef5] hover:brightness-110 active:scale-[0.99] text-white font-semibold text-[15px] tracking-wide shadow-[0_6px_16px_-4px_rgba(0,125,230,0.28)] transition-all duration-150 mt-1 mb-2 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/35',
         formButtonReset:
           'h-12 rounded-2xl border-0 text-sm font-semibold text-muted-foreground hover:text-foreground transition-colors',
-        footer: 'bg-transparent border-0 shadow-none pt-5 mt-1',
-        footerAction: 'bg-transparent border-0 pt-1 text-muted-foreground text-[13px]',
+        footer: 'bg-transparent border-0 shadow-none pt-5 mt-1 overflow-visible',
+        footerAction: 'hidden',
         footerActionText: 'text-muted-foreground',
         footerActionLink:
           'text-primary hover:text-primary/80 font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 rounded',

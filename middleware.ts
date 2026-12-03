@@ -42,12 +42,13 @@ const clerkHandler = clerkMiddleware((auth, req) => {
     return NextResponse.redirect(loginUrl)
   }
 
-  if (pathname === '/dashboard/sign-up' || pathname === '/dashboard/sign-up/') {
-    const signUpUrl = new URL('/sign-up', req.url)
-    req.nextUrl.searchParams.forEach((value, key) => {
-      signUpUrl.searchParams.set(key, value)
-    })
-    return NextResponse.redirect(signUpUrl)
+  if (
+    pathname === '/sign-up' ||
+    pathname.startsWith('/sign-up/') ||
+    pathname === '/dashboard/sign-up' ||
+    pathname === '/dashboard/sign-up/'
+  ) {
+    return NextResponse.redirect(new URL('/login', req.url))
   }
 
   // When DASHBOARD_MOCK_AUTH=1 is set outside production, pass through
