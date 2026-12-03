@@ -1,57 +1,23 @@
 'use client'
 
-import { useState, useEffect, Suspense } from 'react'
-import Link from 'next/link'
+import { useState, Suspense } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { SignIn, ClerkLoaded, ClerkLoading, useAuth } from '@clerk/nextjs'
-import LoadingState from '@/components/common/LoadingState'
-import PwaPromptSuppressor from '@/components/common/PwaPromptSuppressor'
-import { useTheme } from '@/components/dashboard/theme/ThemeProvider'
+import { ChevronDown, Loader2 } from 'lucide-react'
 import { activateRegisteredWorkerLogin } from '@/app/actions/worker-registration'
-
-function readCssHslVar(name: string): string | undefined {
-  if (typeof window === 'undefined') return undefined
-  const raw = getComputedStyle(document.documentElement).getPropertyValue(name).trim()
-  const match = raw.match(/^(\d+(?:\.\d+)?)\s+([\d.]+)%\s+([\d.]+)%$/)
-  if (!match) return undefined
-  return `hsl(${Math.round(Number(match[1]))}, ${match[2]}%, ${match[3]}%)`
-}
-
-function useClerkDashboardVariables() {
-  const { theme } = useTheme()
-  const [vars, setVars] = useState<Record<string, string>>({})
-
-  useEffect(() => {
-    setVars({
-      ...(readCssHslVar('--primary') ? { colorPrimary: readCssHslVar('--primary')! } : {}),
-      ...(readCssHslVar('--primary-foreground')
-        ? { colorTextOnPrimaryBackground: readCssHslVar('--primary-foreground')! }
-        : {}),
-      ...(readCssHslVar('--card') ? { colorBackground: readCssHslVar('--card')! } : {}),
-      ...(readCssHslVar('--popover')
-        ? { colorInputBackground: readCssHslVar('--popover')! }
-        : {}),
-      ...(readCssHslVar('--foreground')
-        ? {
-            colorInputText: readCssHslVar('--foreground')!,
-            colorText: readCssHslVar('--foreground')!,
-            colorNeutral: readCssHslVar('--foreground')!,
-          }
-        : {}),
-      ...(readCssHslVar('--muted-foreground')
-        ? { colorTextSecondary: readCssHslVar('--muted-foreground')! }
-        : {}),
-    })
-  }, [theme])
-
-  return vars
-}
+import {
+  ClerkAuthLoadingView,
+  ClerkAuthShell,
+  useClerkAuthAppearance,
+} from '@/components/dashboard/auth/ClerkAuthShell'
 
 function ClerkLoginCard() {
   const { isLoaded } = useAuth()
   const searchParams = useSearchParams()
   const isApprovalPending = searchParams?.get('denied') === 'approval_pending'
-  const clerkVariables = useClerkDashboardVariables()
+  const appearance = useClerkAuthAppearance()
+
+  const [showSyncHelper, setShowSyncHelper] = useState(false)
   const [activateEmail, setActivateEmail] = useState('')
   const [activateStatus, setActivateStatus] = useState<{
     ok?: boolean
@@ -73,144 +39,119 @@ function ClerkLoginCard() {
   }
 
   if (!isLoaded) {
-    return (
-      <div className="flex min-h-screen flex-1 items-center justify-center bg-background p-8 text-foreground">
-        <LoadingState
-          size="md"
-          theme="dark"
-          message="Loading Exco Portal"
-          subtext="Connecting to fellowship authentication..."
-        />
-      </div>
-    )
+    return <ClerkAuthLoadingView />
   }
 
-  return (
-    <main
-      id="main-content"
-      className="flex min-h-screen flex-1 flex-col items-center justify-center bg-background px-4 py-12 text-foreground"
+  const approvalBanner = isApprovalPending ? (
+    <div
+      role="alert"
+      className="w-full space-y-1.5 rounded-2xl bg-warning/15 px-5 py-4 text-center text-[13px] text-foreground"
     >
-      <PwaPromptSuppressor />
+      <p className="font-semibold text-foreground">Executive Approval Required</p>
+      <p className="leading-relaxed text-muted-foreground">
+        Your sign-in succeeded, but this account does not have an approved executive appointment in
+        fellowship records. If you were recently appointed, please ask the President or fellowship
+        administrator to approve your position.
+      </p>
+    </div>
+  ) : null
 
-      <div className="flex w-full max-w-md flex-col items-center space-y-6">
-        {isApprovalPending && (
-          <div
-            role="alert"
-            className="w-full space-y-1 rounded-2xl border border-warning/30 bg-warning/15 p-4 text-center text-[13px] text-foreground shadow-lg"
-          >
-            <p className="font-semibold text-foreground">Executive Approval Required</p>
-            <p className="leading-relaxed text-muted-foreground">
-              Your sign-in succeeded, but this account does not have an approved executive
-              appointment in fellowship records. If you were recently appointed, please ensure your
-              position is approved by the President or fellowship administrator.
-            </p>
-          </div>
-        )}
-
-        <SignIn
-          routing="path"
-          path="/login"
-          signUpUrl="/sign-up"
-          afterSignInUrl="/dashboard"
-          appearance={{
-            variables: {
-              ...clerkVariables,
-              borderRadius: '0.75rem',
-            },
-            elements: {
-              rootBox: 'w-full shadow-2xl flex justify-center',
-              card: 'w-full bg-card border border-border text-card-foreground shadow-2xl rounded-2xl p-6 sm:p-8',
-              headerTitle: 'font-heading font-normal text-2xl text-foreground',
-              headerSubtitle: 'text-[13px] text-muted-foreground',
-              socialButtonsBlockButton:
-                'bg-popover border border-border text-foreground hover:bg-accent hover:text-accent-foreground transition-colors h-11 rounded-xl',
-              socialButtonsBlockButtonText: 'text-foreground font-medium text-[13px]',
-              dividerRow: 'my-4',
-              dividerLine: 'bg-border',
-              dividerText: 'text-muted-foreground text-xs uppercase tracking-wider',
-              formFieldLabel:
-                'text-foreground text-xs font-semibold uppercase tracking-wider mb-1',
-              formFieldInput:
-                'bg-popover border border-input text-foreground placeholder:text-muted-foreground focus:border-ring focus:ring-2 focus:ring-ring/20 rounded-xl h-11 transition-colors',
-              formButtonPrimary:
-                'bg-primary hover:bg-primary/90 text-primary-foreground font-semibold rounded-xl h-11 transition-colors shadow-md mt-2',
-              footerAction: 'pt-4 border-t border-border text-muted-foreground text-[13px]',
-              footerActionLink: 'text-primary hover:text-primary/80 font-semibold transition-colors',
-              identityPreviewText: 'text-foreground text-sm font-medium',
-              identityPreviewEditButton:
-                'text-primary hover:text-primary/80 text-[13px] font-semibold',
-              formResendCodeLink: 'text-primary hover:text-primary/80 text-[13px] font-semibold',
-              otpCodeFieldInput:
-                'bg-popover border border-input text-foreground text-xl font-mono focus:border-ring rounded-xl',
-            },
-          }}
+  const troubleshootingHelper = (
+    <div className="w-full pt-1 text-center">
+      <button
+        type="button"
+        aria-expanded={showSyncHelper}
+        aria-controls="legacy-sync-panel"
+        onClick={() => setShowSyncHelper((prev) => !prev)}
+        className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl px-4 text-[13px] font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+      >
+        <span>Trouble accessing your account with Google?</span>
+        <ChevronDown
+          aria-hidden="true"
+          className={`h-3.5 w-3.5 shrink-0 transition-transform duration-200 ${
+            showSyncHelper ? 'rotate-180' : ''
+          }`}
         />
+      </button>
 
-        {/* Troubleshooting Helper for Legacy Profile Sync */}
-        <details className="group w-full pt-1 text-center">
-          <summary className="inline-flex min-h-11 cursor-pointer list-none select-none items-center justify-center rounded-lg px-3 text-[13px] text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-            Trouble accessing your account with Google?
-          </summary>
-          <div className="mt-3 space-y-3 rounded-xl border border-border bg-card p-4 text-left">
-            <p className="text-center text-[13px] text-muted-foreground">
-              Enter your registered workforce email below to sync your login access.
+      {showSyncHelper && (
+        <div
+          id="legacy-sync-panel"
+          className="mt-3 space-y-3 rounded-2xl bg-card p-5 text-left shadow-sm dark:bg-white/[0.04] dark:shadow-none"
+        >
+          <p className="text-center text-[13px] leading-relaxed text-muted-foreground">
+            Enter your registered workforce email below to sync your login access.
+          </p>
+          <form onSubmit={handleActivate} className="space-y-3">
+            <label htmlFor="sync-workforce-email" className="sr-only">
+              Registered workforce email
+            </label>
+            <input
+              id="sync-workforce-email"
+              name="syncWorkforceEmail"
+              type="email"
+              inputMode="email"
+              autoComplete="email"
+              autoCapitalize="off"
+              autoCorrect="off"
+              spellCheck={false}
+              value={activateEmail}
+              onChange={(e) => setActivateEmail(e.target.value)}
+              placeholder="Your registered email"
+              className="h-12 w-full rounded-2xl border-0 bg-muted/60 px-4 text-base text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus-visible:ring-4 focus-visible:ring-primary/25 dark:bg-white/[0.07] dark:focus:bg-white/[0.11]"
+              required
+            />
+            <button
+              type="submit"
+              disabled={activating}
+              className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-2xl border-0 bg-secondary text-sm font-semibold text-secondary-foreground transition-colors hover:bg-secondary/80 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/25 disabled:opacity-50 dark:bg-white/[0.09] dark:text-foreground dark:hover:bg-white/[0.14]"
+            >
+              {activating ? (
+                <>
+                  <Loader2 aria-hidden="true" className="h-4 w-4 shrink-0 animate-spin" />
+                  <span>Syncing...</span>
+                </>
+              ) : (
+                <span>Sync Account Access</span>
+              )}
+            </button>
+          </form>
+          {activateStatus?.ok && (
+            <p
+              role="status"
+              aria-live="polite"
+              className="rounded-xl bg-success/15 px-3.5 py-2.5 text-center text-[13px] font-medium text-success"
+            >
+              {activateStatus.message}
             </p>
-            <form onSubmit={handleActivate} className="space-y-2.5">
-              <label htmlFor="sync-workforce-email" className="sr-only">
-                Registered workforce email
-              </label>
-              <input
-                id="sync-workforce-email"
-                type="email"
-                inputMode="email"
-                autoComplete="email"
-                autoCapitalize="off"
-                autoCorrect="off"
-                spellCheck={false}
-                value={activateEmail}
-                onChange={(e) => setActivateEmail(e.target.value)}
-                placeholder="Your registered email"
-                className="h-11 w-full rounded-xl border border-input bg-popover px-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none focus:ring-2 focus:ring-ring/20"
-                required
-              />
-              <button
-                type="submit"
-                disabled={activating}
-                className="h-11 w-full rounded-xl bg-secondary text-sm font-medium text-secondary-foreground transition-colors hover:bg-secondary/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
-              >
-                {activating ? 'Syncing...' : 'Sync Account Access'}
-              </button>
-            </form>
-            {activateStatus?.ok && (
-              <p
-                role="status"
-                className="rounded-lg bg-success/10 px-3 py-2 text-center text-[13px] text-success"
-              >
-                {activateStatus.message}
-              </p>
-            )}
-            {activateStatus && !activateStatus.ok && (
-              <p
-                role="alert"
-                className="rounded-lg bg-destructive/10 px-3 py-2 text-center text-[13px] text-destructive"
-              >
-                {activateStatus.error}
-              </p>
-            )}
-          </div>
-        </details>
-
-        {/* Footer Navigation */}
-        <div className="text-center">
-          <Link
-            href="/"
-            className="inline-flex min-h-11 items-center rounded-lg px-3 text-[13px] text-muted-foreground transition-colors hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            &larr; Return to main fellowship website
-          </Link>
+          )}
+          {activateStatus && !activateStatus.ok && (
+            <p
+              role="alert"
+              className="rounded-xl bg-destructive/15 px-3.5 py-2.5 text-center text-[13px] font-medium text-destructive"
+            >
+              {activateStatus.error}
+            </p>
+          )}
         </div>
-      </div>
-    </main>
+      )}
+    </div>
+  )
+
+  return (
+    <ClerkAuthShell
+      eyebrow="ECCF Exco Portal"
+      banner={approvalBanner}
+      afterContent={troubleshootingHelper}
+    >
+      <SignIn
+        routing="path"
+        path="/login"
+        signUpUrl="/sign-up"
+        afterSignInUrl="/dashboard"
+        appearance={appearance}
+      />
+    </ClerkAuthShell>
   )
 }
 
@@ -218,28 +159,10 @@ export default function LoginPage() {
   return (
     <>
       <ClerkLoading>
-        <div className="flex min-h-screen flex-1 items-center justify-center bg-background p-8 text-foreground">
-          <LoadingState
-            size="md"
-            theme="dark"
-            message="Loading Exco Portal"
-            subtext="Connecting to fellowship authentication..."
-          />
-        </div>
+        <ClerkAuthLoadingView />
       </ClerkLoading>
       <ClerkLoaded>
-        <Suspense
-          fallback={
-            <div className="flex min-h-screen flex-1 items-center justify-center bg-background p-8 text-foreground">
-              <LoadingState
-                size="md"
-                theme="dark"
-                message="Loading Exco Portal"
-                subtext="Connecting to fellowship authentication..."
-              />
-            </div>
-          }
-        >
+        <Suspense fallback={<ClerkAuthLoadingView />}>
           <ClerkLoginCard />
         </Suspense>
       </ClerkLoaded>
