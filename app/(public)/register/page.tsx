@@ -5,6 +5,7 @@ import {
 } from '@/app/actions/worker-registration'
 import { getTeamUnitOptions } from '@/lib/teams'
 import { getHallNames } from '@/lib/halls'
+import { getDepartmentOptions } from '@/lib/departments'
 import type { Metadata } from 'next'
 
 export const dynamic = 'force-dynamic'
@@ -27,12 +28,14 @@ interface RegisterPageProps {
 }
 
 export default async function RegisterPage({ searchParams }: RegisterPageProps) {
-  const [userContext, teamOptions, pendingChallenge, hallOptions] = await Promise.all([
-    getSignedInUserContext(),
-    getTeamUnitOptions(),
-    getPendingWorkerOtpChallenge(),
-    getHallNames(),
-  ])
+  const [userContext, teamOptions, pendingChallenge, hallOptions, departmentOptions] =
+    await Promise.all([
+      getSignedInUserContext(),
+      getTeamUnitOptions(),
+      getPendingWorkerOtpChallenge(),
+      getHallNames(),
+      getDepartmentOptions(),
+    ])
 
   return (
     <div className="min-h-screen bg-[#fafaf9] text-slate-950 pt-28 sm:pt-32 md:pt-36 pb-20 sm:pb-28">
@@ -48,6 +51,7 @@ export default async function RegisterPage({ searchParams }: RegisterPageProps) 
           signedInNeedsVerification={userContext.needsVerification}
           teamOptions={teamOptions}
           hallOptions={hallOptions}
+          departmentOptions={departmentOptions}
           selfServiceToken={searchParams?.selfServiceToken || ''}
           initialPendingChallenge={pendingChallenge}
         />

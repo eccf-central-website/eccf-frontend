@@ -22,6 +22,8 @@ import {
   ExternalLink,
   LogOut,
   BadgeCheck,
+  Search,
+  ChevronDown,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useClerk } from '@clerk/nextjs';
@@ -43,6 +45,11 @@ import {
   FALLBACK_TEAM_UNIT_OPTIONS,
   type TeamUnitOption,
 } from '@/lib/dashboard/attendance-constants';
+import {
+  ACADEMIC_LEVELS,
+  FALLBACK_DEPARTMENT_OPTIONS,
+  type DepartmentOption,
+} from '@/lib/department-constants';
 import { compressImage } from '@/lib/image-compression';
 import TurnstileWidget from '@/components/forms/TurnstileWidget';
 
@@ -98,6 +105,189 @@ function getInitials(name?: string | null): string {
     .toUpperCase();
 }
 
+/**
+ * Searchable department combobox.
+ *
+ * Renders a text input that filters the Sanity-backed department list by name,
+ * code, or faculty. Keyboard accessible: Arrow keys move the active option,
+ * Enter selects, and Escape closes the list.
+ */
+function DepartmentCombobox({
+  options,
+  value,
+  displayName,
+  onSelect,
+  placeholder = 'Search for your department…',
+  inputClassName,
+  disabled = false,
+}: {
+  options: DepartmentOption[];
+  value: string;
+  displayName?: string;
+  onSelect: (option: DepartmentOption) => void;
+  placeholder?: string;
+  inputClassName?: string;
+  disabled?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const [activeIndex, setActiveIndex] = useState(0);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const listboxId = 'department-listbox';
+
+  const selected = options.find((option) => option.id === value);
+
+  const normalizedQuery = query.trim().toLowerCase();
+  const filtered = normalizedQuery
+    ? options.filter((option) => {
+        const haystack = [option.name, option.code, option.faculty]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
+        return haystack.includes(normalizedQuery);
+      })
+    : options;
+
+  useEffect(() => {
+    if (!open) return;
+    const handlePointerDown = (event: PointerEvent) => {
+      if (!containerRef.current?.contains(event.target as Node)) {
+        setOpen(false);
+        setQuery('');
+      }
+    };
+    document.addEventListener('pointerdown', handlePointerDown);
+    return () => document.removeEventListener('pointerdown', handlePointerDown);
+  }, [open]);
+
+  const selectOption = (option: DepartmentOption) => {
+    onSelect(option);
+    setOpen(false);
+    setQuery('');
+  };
+
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      if (!open) {
+        setOpen(true);
+        setActiveIndex(0);
+        return;
+      }
+      setActiveIndex((index) => Math.min(index + 1, filtered.length - 1));
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      setActiveIndex((index) => Math.max(index - 1, 0));
+    } else if (event.key === 'Enter') {
+      if (open && filtered[activeIndex]) {
+        event.preventDefault();
+        selectOption(filtered[activeIndex]);
+      }
+    } else if (event.key === 'Escape') {
+      setOpen(false);
+      setQuery('');
+    } else if (event.key === 'Tab') {
+      setOpen(false);
+      setQuery('');
+    }
+  };
+
+  const shownValue = open ? query : selected?.name || displayName || '';
+
+  return (
+    <div ref={containerRef} className="relative">
+      <div className="relative">
+        <Search className="pointer-events-none absolute left-5 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" />
+        <input
+          type="text"
+          role="combobox"
+          aria-expanded={open}
+          aria-controls={listboxId}
+          aria-autocomplete="list"
+          aria-activedescendant={
+            open && filtered[activeIndex] ? `department-option-${filtered[activeIndex].id}` : undefined
+          }
+          autoComplete="off"
+          disabled={disabled}
+          value={shownValue}
+          placeholder={placeholder}
+          onChange={(event) => {
+            setQuery(event.target.value);
+            setOpen(true);
+            setActiveIndex(0);
+          }}
+          onFocus={() => {
+            setOpen(true);
+            setQuery('');
+          }}
+          onKeyDown={handleKeyDown}
+          className={
+            inputClassName ||
+            'flex h-16 w-full rounded-2xl border-2 border-slate-300 bg-white pl-12 pr-12 text-lg font-semibold text-slate-900 placeholder:text-slate-400 shadow-sm hover:border-slate-400 focus:outline-none focus:ring-4 focus:ring-[#0077cc]/20 focus:border-[#0077cc] transition-all'
+          }
+        />
+        <ChevronDown
+          className={`pointer-events-none absolute right-5 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400 transition-transform ${
+            open ? 'rotate-180' : ''
+          }`}
+        />
+      </div>
+
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            initial={{ opacity: 0, y: -6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.15 }}
+            className="absolute z-40 mt-2 w-full overflow-hidden rounded-2xl border-2 border-slate-200 bg-white shadow-xl"
+          >
+            <div id={listboxId} role="listbox" className="max-h-64 overflow-y-auto p-1.5">
+              {filtered.length === 0 ? (
+                <p className="px-4 py-5 text-sm text-slate-500">
+                  No department matches “{query.trim()}”. Try a shorter search term.
+                </p>
+              ) : (
+                filtered.map((option, index) => {
+                  const isSelected = option.id === value;
+                  const isActive = index === activeIndex;
+                  return (
+                    <button
+                      key={option.id}
+                      id={`department-option-${option.id}`}
+                      type="button"
+                      role="option"
+                      aria-selected={isSelected}
+                      onMouseEnter={() => setActiveIndex(index)}
+                      onClick={() => selectOption(option)}
+                      className={`flex w-full items-start justify-between gap-3 rounded-xl px-3.5 py-3 text-left transition-colors ${
+                        isActive ? 'bg-sky-50' : 'bg-white'
+                      }`}
+                    >
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm font-bold text-slate-900">
+                          {option.name}
+                        </span>
+                        <span className="mt-0.5 block truncate text-[11px] font-medium text-slate-500">
+                          {[option.code, option.faculty].filter(Boolean).join(' · ') ||
+                            'University Department'}
+                        </span>
+                      </span>
+                      {isSelected && (
+                        <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#0077cc]" />
+                      )}
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
 export interface WorkerRegistrationFormProps {
   initialEmail?: string;
   initialFirstName?: string;
@@ -110,6 +300,7 @@ export interface WorkerRegistrationFormProps {
   /** Published teams from Sanity. Falls back to the static list when omitted. */
   teamOptions?: TeamUnitOption[];
   hallOptions?: string[];
+  departmentOptions?: DepartmentOption[];
   selfServiceToken?: string;
   initialPendingChallenge?: PendingWorkerOtpChallenge;
 }
@@ -125,6 +316,7 @@ export function WorkerRegistrationForm({
   signedInNeedsVerification = false,
   teamOptions,
   hallOptions,
+  departmentOptions,
   selfServiceToken: propSelfServiceToken = '',
   initialPendingChallenge,
 }: WorkerRegistrationFormProps) {
@@ -147,6 +339,11 @@ export function WorkerRegistrationForm({
       ? teamOptions
       : FALLBACK_TEAM_UNIT_OPTIONS;
   const availableTeamNames = resolvedTeamOptions.map((option) => option.name);
+
+  const resolvedDepartmentOptions =
+    departmentOptions && departmentOptions.length > 0
+      ? departmentOptions
+      : FALLBACK_DEPARTMENT_OPTIONS;
 
   // Step & Flow State
   const [step, setStep] = useState(signedInWorker ? 2 : 1);
@@ -265,6 +462,13 @@ export function WorkerRegistrationForm({
   const [roomNumber, setRoomNumber] = useState(
     signedInWorker?.roomNumber || '',
   );
+  const [departmentId, setDepartmentId] = useState(
+    signedInWorker?.department || '',
+  );
+  const [departmentName, setDepartmentName] = useState(
+    signedInWorker?.departmentName || '',
+  );
+  const [level, setLevel] = useState(signedInWorker?.level || '');
   const [birthMonth, setBirthMonth] = useState(
     signedInWorker?.birthMonth
       ? String(signedInWorker.birthMonth).padStart(2, '0')
@@ -328,6 +532,9 @@ export function WorkerRegistrationForm({
         if (Array.isArray(draft.teams)) setTeams(draft.teams);
         if (typeof draft.hall === 'string') setHall(draft.hall);
         if (typeof draft.roomNumber === 'string') setRoomNumber(draft.roomNumber);
+        if (typeof draft.departmentId === 'string') setDepartmentId(draft.departmentId);
+        if (typeof draft.departmentName === 'string') setDepartmentName(draft.departmentName);
+        if (typeof draft.level === 'string') setLevel(draft.level);
         if (typeof draft.birthMonth === 'string') setBirthMonth(draft.birthMonth);
         if (typeof draft.birthDay === 'string') setBirthDay(draft.birthDay);
       }
@@ -358,6 +565,9 @@ export function WorkerRegistrationForm({
           teams,
           hall,
           roomNumber,
+          departmentId,
+          departmentName,
+          level,
           birthMonth,
           birthDay,
         })
@@ -381,6 +591,9 @@ export function WorkerRegistrationForm({
     teams,
     hall,
     roomNumber,
+    departmentId,
+    departmentName,
+    level,
     birthMonth,
     birthDay,
     signedInWorker,
@@ -417,6 +630,9 @@ export function WorkerRegistrationForm({
           setTeams(matchedA);
           setHall(worker.hall || '');
           setRoomNumber(worker.roomNumber || '');
+          setDepartmentId(worker.department || '');
+          setDepartmentName(worker.departmentName || '');
+          setLevel(worker.level || '');
           setBirthMonth(
             worker.birthMonth ? String(worker.birthMonth).padStart(2, '0') : '',
           );
@@ -489,6 +705,9 @@ export function WorkerRegistrationForm({
     setTeams([]);
     setHall('');
     setRoomNumber('');
+    setDepartmentId('');
+    setDepartmentName('');
+    setLevel('');
     setBirthMonth('');
     setBirthDay('');
     setBase64Image(null);
@@ -813,6 +1032,9 @@ export function WorkerRegistrationForm({
       setTeams(matchedB);
       setHall(worker.hall || '');
       setRoomNumber(worker.roomNumber || '');
+      setDepartmentId(worker.department || '');
+      setDepartmentName(worker.departmentName || '');
+      setLevel(worker.level || '');
       setBirthMonth(
         worker.birthMonth ? String(worker.birthMonth).padStart(2, '0') : '',
       );
@@ -988,6 +1210,11 @@ export function WorkerRegistrationForm({
         teams,
         hall,
         roomNumber,
+        department: departmentId,
+        departmentName:
+          resolvedDepartmentOptions.find((d) => d.id === departmentId)?.name ||
+          departmentName,
+        level,
         birthDate: effectiveBirthDate,
         birthMonth,
         birthDay,
@@ -1279,6 +1506,13 @@ export function WorkerRegistrationForm({
                       : ''}
                   </span>
                 </p>
+                {(departmentId || level) && (
+                  <p className="text-xs text-slate-500">
+                    {[resolvedDepartmentOptions.find((d) => d.id === departmentId)?.name || departmentName, level ? `${level} Level` : '']
+                      .filter(Boolean)
+                      .join(' • ')}
+                  </p>
+                )}
               </div>
             </div>
 
@@ -2009,6 +2243,42 @@ export function WorkerRegistrationForm({
                     />
                   </label>
                 </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-xs font-semibold text-slate-600">
+                      Department / Programme <span className="text-red-500">*</span>
+                    </label>
+                    <div className="mt-1">
+                      <DepartmentCombobox
+                        options={resolvedDepartmentOptions}
+                        value={departmentId}
+                        displayName={departmentName}
+                        onSelect={(option) => {
+                          setDepartmentId(option.id);
+                          setDepartmentName(option.name);
+                        }}
+                        inputClassName="flex h-12 w-full rounded-xl border border-slate-300 bg-white pl-10 pr-10 text-sm text-slate-900 placeholder:text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0077cc]"
+                      />
+                    </div>
+                  </div>
+                  <label className="text-xs font-semibold text-slate-600">
+                    Level <span className="text-red-500">*</span>
+                    <select
+                      required
+                      value={level}
+                      onChange={(e) => setLevel(e.target.value)}
+                      className="mt-1 h-12 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0077cc]"
+                    >
+                      <option value="">Select level</option>
+                      {ACADEMIC_LEVELS.map((option) => (
+                        <option key={option} value={option}>
+                          {option} Level
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
               </div>
 
               <div className="space-y-4">
@@ -2114,7 +2384,7 @@ export function WorkerRegistrationForm({
                 )}
                 <button
                   type="button"
-                  disabled={!hall || !roomNumber || teams.length === 0}
+                  disabled={!hall || !roomNumber || !departmentId || !level || teams.length === 0}
                   onClick={() => setStep(3)}
                   className="flex h-16 flex-1 items-center justify-center rounded-2xl bg-gradient-to-r from-[#0077cc] to-[#0095ff] px-8 text-base sm:text-lg font-bold text-white transition-all hover:brightness-105 shadow-lg shadow-sky-600/25 disabled:pointer-events-none disabled:opacity-50"
                 >
@@ -2261,6 +2531,20 @@ export function WorkerRegistrationForm({
                   <span className="text-slate-500 font-medium">Residence:</span>
                   <span className="font-bold text-[#0077cc] text-base">
                     {hall}, Room {roomNumber}
+                  </span>
+                </div>
+                <div className="flex justify-between items-center py-2 border-b border-slate-100 text-sm">
+                  <span className="text-slate-500 font-medium">Department:</span>
+                  <span className="font-bold text-slate-900 text-right">
+                    {resolvedDepartmentOptions.find((d) => d.id === departmentId)?.name ||
+                      departmentName ||
+                      '—'}
+                  </span>
+                </div>
+                <div className="flex justify-between items-center py-2 border-b border-slate-100 text-sm">
+                  <span className="text-slate-500 font-medium">Level:</span>
+                  <span className="font-bold text-slate-900">
+                    {level ? `${level} Level` : '—'}
                   </span>
                 </div>
               </div>
@@ -2712,11 +2996,11 @@ export function WorkerRegistrationForm({
                   Step 5 of {totalSteps}
                 </span>
                 <h2 className="font-serif text-2xl sm:text-3xl text-slate-950 font-bold tracking-tight">
-                  Where do you reside on campus?
+                  Your campus &amp; academic details
                 </h2>
                 <p className="text-sm text-slate-600">
-                  Select your hostel or residence hall, and enter your room
-                  number.
+                  Tell us your department and level, then select your hostel or
+                  residence hall and room number.
                 </p>
               </div>
 
@@ -2753,6 +3037,42 @@ export function WorkerRegistrationForm({
                     className="flex h-16 w-full rounded-2xl border-2 border-slate-300 bg-white px-6 text-lg font-semibold text-slate-900 placeholder:text-slate-400 shadow-sm hover:border-slate-400 focus:outline-none focus:ring-4 focus:ring-[#0077cc]/20 focus:border-[#0077cc] transition-all"
                   />
                 </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
+                      Department / Programme <span className="text-red-500">*</span>
+                    </label>
+                    <DepartmentCombobox
+                      options={resolvedDepartmentOptions}
+                      value={departmentId}
+                      displayName={departmentName}
+                      onSelect={(option) => {
+                        setDepartmentId(option.id);
+                        setDepartmentName(option.name);
+                      }}
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
+                      Level <span className="text-red-500">*</span>
+                    </label>
+                    <select
+                      required
+                      value={level}
+                      onChange={(e) => setLevel(e.target.value)}
+                      className="flex h-16 w-full rounded-2xl border-2 border-slate-300 bg-white px-5 text-lg font-semibold text-slate-900 shadow-sm hover:border-slate-400 focus:outline-none focus:ring-4 focus:ring-[#0077cc]/20 focus:border-[#0077cc] transition-all cursor-pointer"
+                    >
+                      <option value="">Select Level</option>
+                      {ACADEMIC_LEVELS.map((option) => (
+                        <option key={option} value={option}>
+                          {option} Level
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
               </div>
 
               <div className="flex gap-3 pt-2">
@@ -2765,7 +3085,7 @@ export function WorkerRegistrationForm({
                 </button>
                 <button
                   type="button"
-                  disabled={!hall || !roomNumber}
+                  disabled={!hall || !roomNumber || !departmentId || !level}
                   onClick={() => setStep(6)}
                   className="flex h-16 flex-1 items-center justify-center rounded-2xl bg-gradient-to-r from-[#0077cc] to-[#0095ff] px-8 text-base sm:text-lg font-bold text-white transition-all hover:brightness-105 shadow-lg shadow-sky-600/25 disabled:pointer-events-none disabled:opacity-50"
                 >
@@ -3023,6 +3343,24 @@ export function WorkerRegistrationForm({
                   </dt>
                   <dd className="min-w-0 break-words text-right text-sm font-bold leading-relaxed text-slate-900">
                     {hall}, {roomNumber}
+                  </dd>
+                </div>
+                <div className="grid grid-cols-[minmax(0,40%)_1fr] items-start gap-x-5 py-3.5">
+                  <dt className="text-sm font-medium leading-relaxed text-slate-500">
+                    Department
+                  </dt>
+                  <dd className="min-w-0 break-words text-right text-sm font-bold leading-relaxed text-slate-900">
+                    {resolvedDepartmentOptions.find((d) => d.id === departmentId)?.name ||
+                      departmentName ||
+                      '—'}
+                  </dd>
+                </div>
+                <div className="grid grid-cols-[minmax(0,40%)_1fr] items-start gap-x-5 py-3.5">
+                  <dt className="text-sm font-medium leading-relaxed text-slate-500">
+                    Level
+                  </dt>
+                  <dd className="min-w-0 break-words text-right text-sm font-bold leading-relaxed text-slate-900">
+                    {level ? `${level} Level` : '—'}
                   </dd>
                 </div>
                 {birthMonth && birthDay && (

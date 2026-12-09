@@ -157,6 +157,12 @@ export interface Worker {
   /** Multiple operational teams if worker is assigned to multiple */
   teams?: FellowshipTeam[]
   hall: string
+  /** Reference ID of the worker's academic department (Sanity `department` document). */
+  department?: string
+  /** Resolved / fallback department name. */
+  departmentName?: string
+  /** Academic level, e.g. "100", "200", … "600". */
+  level?: string
   /**
    * ENCRYPTED — stripped before any client-facing response.
    * Present only in server-side contexts after decryption.

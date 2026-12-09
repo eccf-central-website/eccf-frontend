@@ -23,6 +23,7 @@ import { Resend } from 'resend'
 import { auth, currentUser, clerkClient } from '@clerk/nextjs/server'
 import { createPrivateDocument, patchPrivateDocument, sanityPrivateClient, sanityWriteClient } from '@/lib/sanity'
 import { FELLOWSHIP_TEAMS } from '@/lib/dashboard/attendance-constants'
+import { ACADEMIC_LEVELS } from '@/lib/department-constants'
 import { resolveResendFrom } from '@/lib/email/from'
 import {
   ECCF_EMAIL,
@@ -67,6 +68,9 @@ export interface WorkerRegistrationInput {
   teams?: string[]
   hall: string
   roomNumber: string
+  department?: string
+  departmentName?: string
+  level?: string
   birthDate?: string
   birthMonth?: string | number
   birthDay?: string | number
@@ -92,6 +96,9 @@ export interface WorkerRegistrationResult {
   phoneNumber?: string
   hall?: string
   roomNumber?: string
+  department?: string
+  departmentName?: string
+  level?: string
   teams?: string[]
   executiveApplication?: ExecutiveApplicationInput
   profileImageUrl?: string
@@ -130,6 +137,9 @@ export interface SignedInWorkerSnapshot {
   phoneNumber?: string
   hall?: string
   roomNumber?: string
+  department?: string
+  departmentName?: string
+  level?: string
   birthMonth?: number
   birthDay?: number
   profileImageUrl?: string
@@ -196,6 +206,9 @@ export interface VerifyWorkerOtpResult {
     teams: string[]
     hall?: string
     roomNumber?: string
+    department?: string
+    departmentName?: string
+    level?: string
     birthMonth?: number
     birthDay?: number
     profileImageUrl?: string
@@ -220,6 +233,9 @@ export interface RegistrationStatusResult {
     phoneNumber?: string
     hall: string
     roomNumber?: string
+    department?: string
+    departmentName?: string
+    level?: string
     birthDate?: string
     profileImageUrl?: string
     clerkUserId?: string
@@ -1129,6 +1145,9 @@ export interface WorkerSelfServiceDoc {
   }>
   hall?: string
   roomNumber?: string
+  department?: string
+  departmentName?: string
+  level?: string
   birthDate?: string
   profileImageUrl?: string
   role?: WorkerRole
@@ -1162,6 +1181,9 @@ async function getWorkerBySelfServiceToken(token: string, purpose?: 'profile' | 
       positions?: Array<Record<string, unknown>>
       hall?: string
       roomNumber?: string
+      department?: string
+      departmentName?: string
+      level?: string
       birthDate?: string
       profileImageUrl?: string
       role?: WorkerRole
@@ -1179,7 +1201,11 @@ async function getWorkerBySelfServiceToken(token: string, purpose?: 'profile' | 
         "dereferencedTeamNames": memberships[].team->name,
         memberships,
         positions,
-        hall, roomNumber, birthDate, profileImageUrl, role, requestedRole,
+        hall, roomNumber,
+        "department": department._ref,
+        "departmentName": coalesce(department->name, departmentName),
+        level,
+        birthDate, profileImageUrl, role, requestedRole,
         clerkUserId, isExcoApproved, passwordHash, updateLog
       }`,
       { id: payload.workerId }
@@ -1438,6 +1464,9 @@ export async function verifyWorkerOtp(
       positions?: Array<Record<string, unknown>>
       hall?: string
       roomNumber?: string
+      department?: string
+      departmentName?: string
+      level?: string
       birthDate?: string
       profileImageUrl?: string
       role?: WorkerRole
@@ -1452,7 +1481,11 @@ export async function verifyWorkerOtp(
         "dereferencedTeamNames": memberships[].team->name,
         memberships,
         positions,
-        hall, roomNumber, birthDate, profileImageUrl, role, requestedRole,
+        hall, roomNumber,
+        "department": department._ref,
+        "departmentName": coalesce(department->name, departmentName),
+        level,
+        birthDate, profileImageUrl, role, requestedRole,
         isExcoApproved
       }`,
       { id: challenge.workerId }
@@ -1537,6 +1570,9 @@ export async function verifyWorkerOtp(
         })(),
         hall: worker.hall,
         roomNumber: roomNumber || '',
+        department: worker.department,
+        departmentName: worker.departmentName,
+        level: worker.level,
         birthMonth,
         birthDay,
         profileImageUrl: worker.profileImageUrl,
@@ -1677,6 +1713,9 @@ export async function confirmWorkerSelfServiceLink(token: string): Promise<{
     teams: string[]
     hall?: string
     roomNumber?: string
+    department?: string
+    departmentName?: string
+    level?: string
     birthMonth?: number
     birthDay?: number
     profileImageUrl?: string
@@ -1756,6 +1795,9 @@ export async function confirmWorkerSelfServiceLink(token: string): Promise<{
         })(),
         hall: worker.hall,
         roomNumber: roomNumber || '',
+        department: worker.department,
+        departmentName: worker.departmentName,
+        level: worker.level,
         birthMonth,
         birthDay,
         profileImageUrl: worker.profileImageUrl,
@@ -2004,6 +2046,42 @@ export async function registerWorker(
       return { ok: false, error: 'Please enter your room number.' }
     }
 
+    const cleanDepartmentId = input.department?.trim() || ''
+    const cleanLevel = input.level?.trim() || ''
+    if (!cleanDepartmentId) {
+      return { ok: false, error: 'Please select your department.' }
+    }
+    if (!cleanLevel) {
+      return { ok: false, error: 'Please select your level.' }
+    }
+    if (!(ACADEMIC_LEVELS as readonly string[]).includes(cleanLevel)) {
+      return { ok: false, error: 'Please select a valid level (100–600).' }
+    }
+
+    let resolvedDepartmentName = input.departmentName?.trim() || ''
+    try {
+      const department = await sanityPrivateClient.fetch<{ name?: string } | null>(
+        `*[_type == "department" && _id == $id][0]{name}`,
+        { id: cleanDepartmentId }
+      )
+      if (department?.name?.trim()) {
+        resolvedDepartmentName = department.name.trim()
+      } else if (!resolvedDepartmentName) {
+        return { ok: false, error: 'Please select a valid department from the list.' }
+      }
+    } catch (departmentErr) {
+      if (!resolvedDepartmentName) {
+        return {
+          ok: false,
+          error: 'Unable to verify your department right now. Please try again.',
+        }
+      }
+      console.error(
+        '[registerWorker] Department lookup failed; using submitted name:',
+        departmentErr
+      )
+    }
+
     let cleanBirthDate = input.birthDate?.trim() || ''
     const cleanBirthMonth: number | undefined = input.birthMonth ? Number(input.birthMonth) : undefined
     const cleanBirthDay: number | undefined = input.birthDay ? Number(input.birthDay) : undefined
@@ -2066,6 +2144,9 @@ export async function registerWorker(
       positions?: Array<Record<string, unknown>>
       hall?: string
       roomNumber?: string
+      department?: string
+      departmentName?: string
+      level?: string
       email?: string
       birthDate?: string
       role?: WorkerRole
@@ -2093,6 +2174,9 @@ export async function registerWorker(
         positions,
         hall,
         roomNumber,
+        "department": department._ref,
+        "departmentName": coalesce(department->name, departmentName),
+        level,
         email,
         birthDate,
         role,
@@ -2140,6 +2224,9 @@ export async function registerWorker(
             positions,
             hall,
             roomNumber,
+            "department": department._ref,
+            "departmentName": coalesce(department->name, departmentName),
+            level,
             email,
             birthDate,
             role,
@@ -2348,6 +2435,14 @@ export async function registerWorker(
       if (currentRoom && currentRoom !== input.roomNumber.trim()) {
         deltaLogs.push(`Updated room number on ${today}`)
       }
+      if (existing.level && existing.level !== cleanLevel) {
+        deltaLogs.push(`Changed Level from ${existing.level} to ${cleanLevel} on ${today}`)
+      }
+      if (existing.departmentName && existing.departmentName !== resolvedDepartmentName) {
+        deltaLogs.push(
+          `Changed Department from ${existing.departmentName} to ${resolvedDepartmentName} on ${today}`
+        )
+      }
       if (cleanFullName !== existing.fullName) {
         deltaLogs.push(`Updated profile name on ${today}`)
       }
@@ -2378,6 +2473,9 @@ export async function registerWorker(
         ...(resolvedClerkUserId ? { clerkUserId: resolvedClerkUserId } : {}),
         hall: input.hall,
         roomNumber: encrypt(input.roomNumber.trim()),
+        department: { _type: 'reference', _ref: cleanDepartmentId },
+        departmentName: resolvedDepartmentName,
+        level: cleanLevel,
         birthDate: encryptedBirthDate,
         birthdayBlindIndex,
         updatedAt: new Date().toISOString(),
@@ -2431,6 +2529,9 @@ export async function registerWorker(
         phoneNumber: cleanPhone,
         hall: input.hall,
         roomNumber: input.roomNumber,
+        department: cleanDepartmentId,
+        departmentName: resolvedDepartmentName,
+        level: cleanLevel,
         teams: selectedTeams,
         executiveApplication: input.executiveApplication,
         message: input.isExco
@@ -2480,6 +2581,9 @@ export async function registerWorker(
         ...(resolvedClerkUserId ? { clerkUserId: resolvedClerkUserId } : {}),
         hall: input.hall,
         roomNumber: encrypt(input.roomNumber.trim()),
+        department: { _type: 'reference', _ref: cleanDepartmentId },
+        departmentName: resolvedDepartmentName,
+        level: cleanLevel,
         birthDate: encryptedBirthDate,
         birthdayBlindIndex,
         createdAt: new Date().toISOString(),
@@ -2589,6 +2693,9 @@ export async function registerWorker(
         phoneNumber: cleanPhone,
         hall: input.hall,
         roomNumber: input.roomNumber,
+        department: cleanDepartmentId,
+        departmentName: resolvedDepartmentName,
+        level: cleanLevel,
         teams: selectedTeams,
         executiveApplication: input.executiveApplication,
         message: input.isExco
@@ -2949,6 +3056,9 @@ export async function getSignedInUserContext(): Promise<SignedInUserContext> {
       phoneNumber?: string
       hall?: string
       roomNumber?: string
+      department?: string
+      departmentName?: string
+      level?: string
       birthDate?: string
       profileImageUrl?: string
       clerkUserId?: string
@@ -2963,6 +3073,9 @@ export async function getSignedInUserContext(): Promise<SignedInUserContext> {
       )] | order(defined(clerkUserId) desc, _updatedAt desc)[0]{
         _id, fullName, firstName, middleName, lastName, email, phoneNumber,
         hall, roomNumber, birthDate, profileImageUrl, clerkUserId,
+        "department": department._ref,
+        "departmentName": coalesce(department->name, departmentName),
+        level,
         "team": coalesce(teams[]->name, teams, [coalesce(team->name, team)]),
         role, requestedRole, positions
       }`,
@@ -3000,6 +3113,9 @@ export async function getSignedInUserContext(): Promise<SignedInUserContext> {
         phoneNumber,
         hall: worker.hall,
         roomNumber,
+        department: worker.department,
+        departmentName: worker.departmentName,
+        level: worker.level,
         birthMonth: birthday.birthMonth,
         birthDay: birthday.birthDay,
         profileImageUrl: worker.profileImageUrl,
@@ -3070,6 +3186,9 @@ export async function getRegistrationStatus(): Promise<RegistrationStatusResult>
         phoneNumber,
         hall,
         roomNumber,
+        "department": department._ref,
+        "departmentName": coalesce(department->name, departmentName),
+        level,
         birthDate,
         profileImageUrl,
         clerkUserId,
@@ -3185,6 +3304,9 @@ export async function getRegistrationStatus(): Promise<RegistrationStatusResult>
         phoneNumber: decryptedPhone || undefined,
         hall: worker.hall as string,
         roomNumber: decryptedRoom || undefined,
+        department: worker.department as string | undefined,
+        departmentName: worker.departmentName as string | undefined,
+        level: worker.level as string | undefined,
         birthDate: decryptedBirthDate || undefined,
         profileImageUrl: worker.profileImageUrl as string | undefined,
         clerkUserId: worker.clerkUserId as string | undefined,
