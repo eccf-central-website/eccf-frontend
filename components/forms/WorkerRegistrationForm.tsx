@@ -201,6 +201,7 @@ function DepartmentCombobox({
         <input
           type="text"
           role="combobox"
+          aria-label="Department / Programme"
           aria-expanded={open}
           aria-controls={listboxId}
           aria-autocomplete="list"
