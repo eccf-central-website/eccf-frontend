@@ -651,8 +651,70 @@ interface FellowshipNewWorkerNotificationInput {
   hall: string
   roomNumber: string
   teams: string[]
+  /** Sanity `teamUnit` ids for the selected teams, used to find their leaders. */
+  teamIds: string[]
+  /** Distinguishes a first-time registration from a later team/profile update. */
+  kind?: 'registration' | 'update'
   isExco: boolean
   executiveApplication?: ExecutiveApplicationInput
+}
+
+interface TeamLeaderRecipient {
+  fullName: string
+  email: string
+}
+
+/**
+ * Resolves the approved team leaders (and assistants) for the teams a worker
+ * selected, so they — not only the fellowship inbox — receive the intake
+ * notification and can verify the membership.
+ *
+ * Mirrors the approval rule in worker-actions.ts: any approved `kind: 'team'`
+ * position on that team may verify a membership. Archived and rejected workers
+ * are excluded, as are records without a usable email address.
+ */
+async function resolveTeamLeaderRecipients(teamIds: string[]): Promise<TeamLeaderRecipient[]> {
+  const ids = Array.from(new Set(teamIds.filter(Boolean)))
+  if (ids.length === 0) return []
+
+  try {
+    const rows = await sanityPrivateClient.fetch<
+      Array<{
+        fullName?: string
+        email?: string
+        status?: string
+        verificationStatus?: string
+        positions?: Array<{ kind?: string; status?: string; team?: string }>
+      }>
+    >(
+      `*[_type == "worker" && count(positions[kind == "team" && status == "approved" && team._ref in $teamIds]) > 0]{
+        fullName,
+        email,
+        status,
+        verificationStatus,
+        positions[]{ kind, status, "team": team._ref }
+      }`,
+      { teamIds: ids }
+    )
+
+    const seen = new Set<string>()
+    const recipients: TeamLeaderRecipient[] = []
+
+    for (const row of rows || []) {
+      if (row.status === 'archived' || row.verificationStatus === 'rejected') continue
+
+      const email = (row.email || '').trim().toLowerCase()
+      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || seen.has(email)) continue
+
+      seen.add(email)
+      recipients.push({ fullName: (row.fullName || '').trim(), email })
+    }
+
+    return recipients
+  } catch (err) {
+    console.error('[resolveTeamLeaderRecipients] Failed to resolve team leaders:', err)
+    return []
+  }
 }
 
 async function sendFellowshipNewWorkerNotificationEmail(
@@ -668,15 +730,35 @@ async function sendFellowshipNewWorkerNotificationEmail(
   const teamsList = input.teams.length > 0 ? input.teams.join(', ') : 'None'
   const siteUrl = resolveSiteUrl()
 
-  const subject = `[ECCF Workforce] New Worker Registered: ${input.fullName}`
+  // Team leaders are copied privately (BCC) so their addresses are never
+  // exposed to each other or to the fellowship inbox. The fellowship inbox and
+  // the registrant are never copied on their own notification.
+  const registrantEmail = input.email.toLowerCase()
+  const leaderRecipients = (await resolveTeamLeaderRecipients(input.teamIds)).filter(
+    (leader) => leader.email !== notifyEmail.toLowerCase() && leader.email !== registrantEmail
+  )
+  const leaderEmails = leaderRecipients.map((leader) => leader.email)
+  const leaderSummary =
+    leaderRecipients.length > 0
+      ? leaderRecipients.map((leader) => leader.fullName || leader.email).join(', ')
+      : 'No approved team leader on record for the selected teams'
+
+  const isUpdate = input.kind === 'update'
+  const subject = isUpdate
+    ? `[ECCF Workforce] Worker Team Update: ${input.fullName}`
+    : `[ECCF Workforce] New Worker Registered: ${input.fullName}`
   const emailHtml = renderEmailLayout({
-    preheader: `${input.fullName} has just completed worker registration.`,
-    eyebrow: 'Workforce intake',
-    title: 'A new worker has registered',
+    preheader: isUpdate
+      ? `${input.fullName} has updated their operational teams.`
+      : `${input.fullName} has just completed worker registration.`,
+    eyebrow: isUpdate ? 'Workforce update' : 'Workforce intake',
+    title: isUpdate ? 'Worker teams updated' : 'A new worker has registered',
     siteUrl,
     content: [
       emailParagraph(
-        `<strong>${escapeHtml(input.fullName)}</strong> has just completed registration on the ECCF workforce platform. Here is the summary on record.`
+        isUpdate
+          ? `<strong>${escapeHtml(input.fullName)}</strong> has updated their operational teams on the ECCF workforce platform. New team memberships are pending review.`
+          : `<strong>${escapeHtml(input.fullName)}</strong> has just completed registration on the ECCF workforce platform. Here is the summary on record.`
       ),
       emailDetails([
         { label: 'Full name', value: escapeHtml(input.fullName) },
@@ -688,38 +770,71 @@ async function sendFellowshipNewWorkerNotificationEmail(
         },
         { label: 'Operational teams', value: escapeHtml(teamsList), accent: true },
         {
-          label: 'Executive application',
-          value: escapeHtml(executiveSummary),
-          muted: !input.isExco,
+          label: 'Team leaders notified',
+          value: escapeHtml(leaderSummary),
+          muted: leaderRecipients.length === 0,
         },
+        ...(input.isExco || !isUpdate
+          ? [
+              {
+                label: 'Executive application',
+                value: escapeHtml(executiveSummary),
+                muted: !input.isExco,
+              },
+            ]
+          : []),
       ]),
+      emailParagraph(
+        'If you lead one of these teams, please review the worker and verify their membership in <strong>Workers</strong>.'
+      ),
       emailButton({
         href: `${siteUrl}/dashboard/workers`,
-        label: 'Review in the Exco dashboard',
+        label: 'Review &amp; verify in the Exco dashboard',
         siteUrl,
       }),
     ].join(''),
     footerNote:
-      'You received this notification because you manage worker intake for the fellowship.',
+      'You received this notification because you manage worker intake for the fellowship or lead one of the selected teams.',
   })
 
-  const plainText = `ECCF Workforce — New Worker Registration\n\n` +
-    `A new worker has completed registration:\n\n` +
-    `Full Name: ${input.fullName}\n` +
-    `Email: ${input.email}\n` +
-    `Phone: ${input.phoneNumber}\n` +
-    `Hall & Room: ${input.hall}, Room ${input.roomNumber}\n` +
-    `Operational Teams: ${teamsList}\n` +
-    `Executive Application: ${executiveSummary}\n\n` +
-    `Review worker records on the Exco Portal: ${siteUrl}/dashboard/workers`
+  const plainText = isUpdate
+    ? `ECCF Workforce — Worker Team Update\n\n` +
+      `A worker has updated their operational teams:\n\n` +
+      `Full Name: ${input.fullName}\n` +
+      `Email: ${input.email}\n` +
+      `Phone: ${input.phoneNumber}\n` +
+      `Hall & Room: ${input.hall}, Room ${input.roomNumber}\n` +
+      `Operational Teams: ${teamsList}\n` +
+      `Team Leaders Notified: ${leaderSummary}\n\n` +
+      `If you lead one of these teams, review and verify the new membership on the Exco Portal:\n` +
+      `${siteUrl}/dashboard/workers`
+    : `ECCF Workforce — New Worker Registration\n\n` +
+      `A new worker has completed registration:\n\n` +
+      `Full Name: ${input.fullName}\n` +
+      `Email: ${input.email}\n` +
+      `Phone: ${input.phoneNumber}\n` +
+      `Hall & Room: ${input.hall}, Room ${input.roomNumber}\n` +
+      `Operational Teams: ${teamsList}\n` +
+      `Team Leaders Notified: ${leaderSummary}\n` +
+      `Executive Application: ${executiveSummary}\n\n` +
+      `If you lead one of these teams, review and verify the membership on the Exco Portal:\n` +
+      `${siteUrl}/dashboard/workers`
 
-  await selfServiceEmailer.emails.send({
+  const { error } = await selfServiceEmailer.emails.send({
     from: resolveResendFrom('ECCF Workforce Intake'),
     to: notifyEmail,
+    bcc: leaderEmails.length > 0 ? leaderEmails : undefined,
     subject,
     text: plainText,
     html: emailHtml,
   })
+
+  if (error) {
+    console.error('[sendFellowshipNewWorkerNotificationEmail] Resend rejected the message:', {
+      name: error.name,
+      message: error.message,
+    })
+  }
 }
 
 export interface WorkerRegistrationReceivedEmailInput {
@@ -2520,6 +2635,35 @@ export async function registerWorker(
       revalidatePath('/dashboard/workers')
       revalidatePath('/register/status')
 
+      // A returning worker can add teams during a profile refresh. Those new
+      // memberships start as pending, so only the affected team leaders are
+      // notified — never every leader on every routine profile edit.
+      const newlyPendingTeamIds = cleanTeamRefs
+        .map((ref) => ref._ref)
+        .filter((ref) => !existingMembershipsMap.has(ref))
+
+      if (newlyPendingTeamIds.length > 0) {
+        const newlyPendingTeams = cleanTeams.filter((_, index) => {
+          const ref = cleanTeamRefs[index]
+          return ref ? newlyPendingTeamIds.includes(ref._ref) : false
+        })
+
+        sendFellowshipNewWorkerNotificationEmail({
+          fullName: cleanFullName,
+          email: cleanEmail,
+          phoneNumber: cleanPhone,
+          hall: input.hall,
+          roomNumber: input.roomNumber.trim(),
+          teams: newlyPendingTeams,
+          teamIds: newlyPendingTeamIds,
+          kind: 'update',
+          isExco: Boolean(input.isExco),
+          executiveApplication: input.executiveApplication,
+        }).catch((notifyErr) => {
+          console.error('[registerWorker] Team leader update notification error:', notifyErr)
+        })
+      }
+
       return {
         ok: true,
         isExco: Boolean(input.isExco),
@@ -2651,7 +2795,8 @@ export async function registerWorker(
       }
       deleteCookie(REGISTRATION_PROOF_COOKIE)
 
-      // Send Fellowship Admin Notification Email (to edsuchristiancampusfellowship@gmail.com)
+      // Notify the fellowship inbox and the leaders of every selected team, so
+      // each team can verify the new worker's membership from their dashboard.
       sendFellowshipNewWorkerNotificationEmail({
         fullName: cleanFullName,
         email: cleanEmail,
@@ -2659,6 +2804,7 @@ export async function registerWorker(
         hall: input.hall,
         roomNumber: input.roomNumber.trim(),
         teams: selectedTeams,
+        teamIds: cleanTeamRefs.map((ref) => ref._ref),
         isExco: Boolean(input.isExco),
         executiveApplication: input.executiveApplication,
       }).catch((notifyErr) => {
