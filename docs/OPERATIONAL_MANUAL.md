@@ -3,9 +3,9 @@
 *Edo State University Iyamho (ESUI)*  
 *Version 2.0 — Comprehensive Guide for Leaders, Workers, Media Stewards, and Fellowship Members*
 
-**Last verified:** 1 December 2026 against `eccf-frontend` commit `77764a8` and `eccf-backend` commit `f0045d8`.
+**Last verified:** 15 December 2026 against `eccf-frontend` commit `6042eba` and `eccf-backend` commit `4083233`.
 
-> **Revision 2.1.** Checked line-by-line against the latest codebase and Sanity schemas. Additions and corrections over Revision 2.0 include: Message AI Search (`/api/sermons/finder`), YouTube Innertube Android/iOS caption indexing and the disabled `CaptionsOff` CC badge, Spotify for Creators embeds + YouTube `?t=<seconds>&autoplay=1` playback, Sanity-editable `/sermons` hero copy (`siteSettings.sermonsPage*`), case-insensitive paginated Sermon topic pills, the **Updates** homepage tab and `/updates` public route (`/updates/preview`, with permanent `/announcements` → `/updates` redirects), University Staff & optional First-Timers attendance demographics, strict 5-member CSGB board access rules (Assistant Prayer Coordinator scoped to Prayer Team), leadership CSV `RecordSheet` import drawer, Chaplain direct provisioning via CSV import and manual entry (immediate dashboard access, no `/register` needed), executive roster CSV/Excel export, single-token match review (`approveSuggestedExecutiveMatch`), Hall Pastor RBAC isolation, and Clerk/loader theme & navigation polish. Where code and prose disagree, the code is the source of truth.
+> **Revision 2.1.** Checked line-by-line against the latest codebase and Sanity schemas. Additions and corrections over Revision 2.0 include: Message AI Search (`/api/sermons/finder`), YouTube Innertube Android/iOS caption indexing and the disabled `CaptionsOff` CC badge, Spotify for Creators embeds + YouTube `?t=<seconds>&autoplay=1` playback, Sanity-editable `/sermons` hero copy (`siteSettings.sermonsPage*`), case-insensitive paginated Sermon topic pills, the **Updates** homepage tab and `/updates` public route (`/updates/preview`, with permanent `/announcements` → `/updates` redirects), University Staff & optional First-Timers attendance demographics, strict 5-member CSGB board access rules (Assistant Prayer Coordinator scoped to Prayer Team), leadership CSV `RecordSheet` import drawer, Chaplain direct provisioning via CSV import and manual entry (immediate dashboard access, no `/register` needed), executive roster CSV/Excel export, single-token match review (`approveSuggestedExecutiveMatch`), Hall Pastor RBAC isolation, **searchable Sanity-backed university Department and Academic Level fields on worker registration**, **Public Exco sign-up disabled (`/sign-up` → `/login`)**, **Chaplain (Direct Provision) manual entry category with designation field**, **consolidated Export dropdown for roster CSV/Excel**, and **`systemRole` privilege tier field on executive positions/appointments**. Where code and prose disagree, the code is the source of truth.
 
 ---
 
@@ -183,16 +183,16 @@ If the email matches a worker record linked to a different sign-in method, the p
 2. **Name:** First name, middle name (optional), and last name.
 3. **Email Confirmation:** Enter a valid personal email address and select **"Send Confirmation Code."** A 6-digit code is emailed to the address (it expires in 10 minutes; the resend cooldown is 60 seconds and allows up to 5 attempts). Enter the code and select **"Confirm Email & Continue."** The next steps stay locked until the code proves the applicant can read the inbox. The confirmed address becomes the identity used for Clerk sign-in and status access. Editing the address after confirmation voids the proof and repeats this step.
 4. **Operational Teams:** Select one or more published fellowship teams. The list is read live from **Teams & Units** in Sanity. Multi-team membership is supported and expected.
-5. **Residence:** Pick a hall of residence from the **Halls of Residence** table in Sanity (falls back to Halls 1–8 when the Studio is unreachable) and enter a room number. Every intake form and dashboard hall filter reads the same list, so renaming a hall updates everything. Room data is encrypted before storage.
+5. **Residence & Academic Details:** Pick a hall of residence from the **Halls of Residence** table in Sanity (falls back to Halls 1–8 when the Studio is unreachable) and enter a room number. Then select your **Department / Programme** from the searchable **University Departments** list (read live from Sanity `department` documents; falls back to the seeded ESU Uzairue programme list) and your **Academic Level** (100–600 Level). Room data is encrypted before storage. Every intake form and dashboard hall filter reads the same hall list, so renaming a hall updates everything.
 6. **Birthday:** Select the birthday **month and day**. The year is not collected.
 7. **Birthday Photo (Required):** Upload a celebratory photo, maximum 5 MB. The image is compressed before upload; the server rejects stored assets larger than 2 MB, and registration cannot be completed without it. The same picture becomes your Exco profile photo in the dashboard, and you can replace it any time later from the portal.
-8. **Review & Consent:** Review name, email, phone, selected teams, hostel/room, and birthday. Check the **NDPR consent** box and select **"Complete Registration"** (no second security check is required — it was passed once at step 1).
+8. **Review & Consent:** Review name, email, phone, selected teams, hostel/room, department, level, and birthday. Check the **NDPR consent** box and select **"Complete Registration"** (no second security check is required — it was passed once at step 1).
 
 > [!NOTE]
-> The intake form does **not** collect academic department, academic level, password, or an executive application. Executive positions are appointed separately and approved by the President.
+> The intake form **does** collect academic department and academic level (read from the Sanity `department` table), but it does **not** collect a password or an executive application. Executive positions are appointed separately and approved by the President.
 
 > [!NOTE]
-> Draft persistence: in-progress entries for **signed-out new-worker registrations** are auto-saved to the browser tab's session storage (`eccf_worker_reg_draft_v1`) — the current step, names, phone, email and its confirmation state, selected teams, hall/room, and birthday. Reopening `/register` in the same browser tab restores the draft where it left off. An in-flight email-OTP challenge also survives a full page reload, so the verification screen appears immediately instead of restarting at the phone step. The draft does not carry to other tabs or survive a closed tab, and it is wiped as soon as registration completes successfully. Signed-in profile refreshes and self-service-token sessions do not use the draft store.
+> Draft persistence: in-progress entries for **signed-out new-worker registrations** are auto-saved to the browser tab's session storage (`eccf_worker_reg_draft_v1`) — the current step, names, phone, email and its confirmation state, selected teams, hall/room, department, level, and birthday. Reopening `/register` in the same browser tab restores the draft where it left off. An in-flight email-OTP challenge also survives a full page reload, so the verification screen appears immediately instead of restarting at the phone step. The draft does not carry to other tabs or survive a closed tab, and it is wiped as soon as registration completes successfully. Signed-in profile refreshes and self-service-token sessions do not use the draft store.
 
 #### Returning Worker Flow (4 Steps)
 **Signed-in trusted workers** use the Profile Refresh path above and start at step 2.
@@ -229,14 +229,15 @@ The status tracker is now **privacy-protected by Clerk**. There is no phone-numb
 ### 2.3 Worker & Leader Sign-In (`/login` and `/sign-up`)
 1. Navigate to `/login` (both `/login` and `/sign-up` display a themed `LoadingState` overlay until the Clerk authentication widget finishes mounting).
 2. Sign in through Clerk using **Google OAuth** or an **emailed verification code**. Passwords are not used.
-3. First-time Exco members who do not yet have a Clerk account use `/sign-up`.
+3. First-time Exco members are **not** self-signed-up: public `/sign-up` is disabled and redirects to `/login`. Executives are onboarded directly from the backend worker/appointment pipeline — CSGB leadership records the appointment in `/dashboard/executives` (or via the manual entry / CSV import flow), and the worker is activated on their next sign-in.
 4. **Previously registered but cannot sign in?** Use the **"Activate Login"** form below the Clerk card. Enter the email address on your worker profile. The system finds the worker, creates or links the Clerk user, stores `clerkUserId` on the profile, and asks you to sign in with that same email.
 5. After authentication you land on `/dashboard`. Only workers with an approved executive, team-lead, hall, or team-membership position resolve a dashboard session; anyone without one is returned to `/login` with an **approval pending** notice instead of an empty dashboard.
 
 Routing notes:
 - The dashboard middleware protects `/dashboard(.*)`.
 - `/dashboard/login` permanently redirects to `/login`.
-- `/dashboard/sign-up` permanently redirects to `/sign-up`.
+- `/dashboard/sign-up` permanently redirects to `/login` (public Exco sign-up is disabled).
+- `/sign-up` permanently redirects to `/login`.
 - `DASHBOARD_MOCK_AUTH=1` enables a local-only mock session outside production; it never applies in production.
 
 > [!NOTE]
@@ -282,14 +283,14 @@ The overview opens as a calm, attention-first **Executive Cockpit**: a date-only
 
 #### Managing appointments & deletions (President, Vice President, Chaplain, or admin role)
 - **Reviewing pending applications:** Pending positions in **Awaiting Your Decision** open in a slide-over **Review** sheet with an explicit confirmation modal detailing the permission effect before approving or declining.
-- **Manual entry:** Create a single executive or chaplain appointment ad-hoc without a CSV upload (`createManualExecutiveAppointment`). Chaplains (kind `csgb` with chaplain office) are provisioned directly as verified worker records with Clerk identity and immediate dashboard access — they do **not** register through `/register`. Other roles are reserved as `pending_claim` appointments.
+- **Manual entry:** Create a single executive or chaplain appointment ad-hoc without a CSV upload (`createManualExecutiveAppointment`). Chaplains use the **"Chaplain (Direct Provision)"** role category with a designation field (e.g. Patron, Grand Pastor, Presiding Pastor) and are provisioned directly as verified worker records with Clerk identity and immediate dashboard access — they do **not** register through `/register`. The rank field is hidden for chaplains (always Lead). Other roles are reserved as `pending_claim` appointments.
 - **Deleting a role:** Every role row carries a **Delete** (`Trash2`) button with a confirmation dialog (`deleteExecutivePosition`). Confirming removes the position from the worker profile **and deletes any linked `executiveAppointment` reservation/claimed docs in the same Sanity transaction** so the role cannot auto-claim on future registration or reconciliation. There is no UI Relieve workflow; verified worker offboarding remains in `/dashboard/settings`.
 - **Import Leadership Roster** — a bulk appointment pipeline from CSV/XLSX hosted inside a slide-over `RecordSheet` drawer:
   1. Upload the spreadsheet. The option **"Include unregistered EXCOs"** (ticked by default) controls what happens to names that match no registered worker: **reserve** the appointment for them rather than skipping. Chaplain rows are detected by name/office and provisioned directly (no student registration required).
   2. Review the interactive **mapping & preview** table before anything saves: matched registered workers vs. **unregistered leaders awaiting registration**, mapped CSGB offices (from the dynamic Sanity `csgbRole` list), halls, and ministry teams; toggle **Lead vs Assistant** rank or deselect specific rows. Single-token name matches are flagged for CSGB review (`approveSuggestedExecutiveMatch`) before claiming. The drawer remains open so you can inspect every mapped row and summary count after saving.
   3. Confirm the import. **Smart name matching** ties spreadsheet rows to existing workers (exact email first, then normalised Nigerian-name tokens accounting for middle-name ordering and honorifics). Exact or 2+ token matches auto-claim; single tokens need CSGB confirmation. Matched rows write the leadership position immediately; unmatched rows are held as **reservations** — no placeholder worker profile is created.
   4. The result view reports imported, reserved, and guidance-email counts (avoiding duplicate emails if guidance was already sent).
-- **Export Executive Roster** — download all leaders as CSV or Excel (`exportExecutiveRoster`) from the import dialog, including name, office, hall/team, rank, registration status, and appointment date.
+- **Export Executive Roster** — download all leaders as CSV or Excel (`exportExecutiveRoster`) from the **Export** dropdown in the import dialog, including name, office, hall/team, rank, registration status, and appointment date.
 - Re-running an import **updates existing appointments instead of duplicating them** (signature-based smart-merge via `lib/executive-positions.ts`). Deep authorisations (`canApproveExecutives`) come from the CSGB Role document.
 - **Guidance email** — every appointed leader receives the official **"Your Executive Appointment"** email once (`guidanceEmailSentAt` guard). Chaplains provisioned directly receive it immediately upon provisioning.
 - **Reconcile** — the import dialog also runs a reconciliation sweep that links any registered worker whose reserved appointment is still unclaimed, activating the position and clearing stragglers.
@@ -948,7 +949,7 @@ Any other public URL redirects to the homepage instead of a raw 404.
 
 ### Authentication Routes
 - `/login` — Clerk sign-in (Google or emailed code) plus "Activate Login"
-- `/sign-up` — Clerk sign-up for first-time Exco users
+- `/sign-up` — Disabled for public Exco sign-up; redirects to `/login`. Executives are onboarded via `/dashboard/executives` instead.
 
 ### Dashboard Routes (Protected)
 - `/dashboard` — Executive Overview Dashboard (Executive Cockpit: header, Attention Queue, pulse strip, activity lists)
