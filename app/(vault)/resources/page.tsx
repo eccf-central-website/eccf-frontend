@@ -13,7 +13,6 @@ import { ArrowRight, BookOpen, FileText, FolderOpen, GraduationCap } from 'lucid
 import { getVaultTree } from '@/lib/resources/catalog'
 import { facultyPath } from '@/lib/resources/taxonomy'
 import { sessionRange } from '@/lib/resources/slug'
-import { ACADEMIC_LEVELS } from '@/lib/department-constants'
 import ResourceSearch from '@/components/resources/ResourceSearch'
 
 export const revalidate = 3600
@@ -58,7 +57,7 @@ export default async function ResourcesHubPage() {
     <div className="bg-[#fafaf9]">
       {/* Hero + search */}
       <section className="border-b border-stone-200/70 bg-gradient-to-b from-white to-[#fafaf9]">
-        <div className="mx-auto max-w-7xl px-6 pb-10 pt-20 sm:px-10 sm:pb-12 sm:pt-24 lg:px-16 lg:pt-28 xl:px-20">
+        <div className="mx-auto max-w-7xl px-6 pb-10 pt-12 sm:px-10 sm:pb-12 sm:pt-16 lg:px-16 xl:px-20">
           <p className="font-mono text-xs font-bold uppercase tracking-widest text-[#0077cc]">
             Academic Resources
           </p>
@@ -111,22 +110,6 @@ export default async function ResourcesHubPage() {
               </div>
             </dl>
           )}
-
-          {/* Level filters */}
-          <nav aria-label="Filter by level" className="mt-10 flex flex-wrap gap-2 sm:gap-3">
-            <p className="font-mono text-xs font-bold uppercase tracking-widest text-stone-500 shrink-0">
-              Filter by level
-            </p>
-            {ACADEMIC_LEVELS.map((level) => (
-              <a
-                key={level}
-                href={`/resources?level=${level}`}
-                className="inline-flex min-h-11 items-center gap-1.5 rounded-2xl border border-stone-200 bg-white px-4 py-2 text-sm font-medium text-stone-800 shadow-sm transition-colors hover:border-[#0077cc]/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0077cc]/40"
-              >
-                {level} Level
-              </a>
-            ))}
-          </nav>
         </div>
       </section>
 

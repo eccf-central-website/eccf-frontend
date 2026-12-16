@@ -216,7 +216,7 @@ export default async function CoursePage({ params }: CoursePageProps) {
         }}
       />
 
-      <div className="mx-auto max-w-7xl px-6 py-10 sm:px-10 sm:py-14 lg:px-16 xl:px-20 pt-20 sm:pt-24 lg:pt-28">
+      <div className="mx-auto max-w-7xl px-6 py-10 sm:px-10 sm:py-14 lg:px-16 xl:px-20">
         <Breadcrumbs
           items={[
             { label: course.facultyName, href: facultyPath(course.facultySlug) },
