@@ -54,6 +54,8 @@ function formatTranscriptSource(source?: SermonTranscriptSource): string {
   switch (source) {
     case 'youtube_captions':
       return 'YouTube automatic captions'
+    case 'audio_transcription':
+      return 'Podcast audio transcription'
     case 'uploaded_vtt':
       return 'Uploaded .vtt/.srt'
     case 'manual':
@@ -182,13 +184,18 @@ export default function TranscriptsTab({
           aiThemes: res.aiThemes ?? sermon.aiThemes,
         })
       } else {
-        if (res.transcriptStatus === 'unavailable') {
+        if (res.transcriptStatus === 'unavailable' || res.transcriptStatus === 'waiting') {
           onSermonUpdated({
             ...sermon,
-            transcriptStatus: 'unavailable',
+            transcriptStatus: res.transcriptStatus,
           })
         }
-        toastError(res.error || 'Captions could not be fetched from YouTube.')
+        if (res.warning) {
+          toastInfo(res.warning)
+          if (res.error) toastInfo(res.error)
+        } else {
+          toastError(res.error || 'Captions could not be fetched for this sermon.')
+        }
       }
     } catch {
       toastError('Unexpected error while fetching YouTube captions.')

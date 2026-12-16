@@ -1,24 +1,22 @@
 import { revalidatePath } from 'next/cache'
-import { lagosDaysBetween } from '@/lib/dashboard/dates'
 import { sanityWriteClient } from '@/lib/sanity'
 import { DEFAULT_AI_SEARCH_CONFIG } from '@/lib/sermon-ai/defaults'
 import { invalidatePublicAiConfigCache } from '@/lib/sermon-ai/finder'
-import { extractSermonThemes } from '@/lib/sermon-ai/provider'
-import { fetchYoutubeCaptionsForVideo } from '@/lib/sermon-ai/vtt'
 import {
-  extractSpotifyEpisodeId,
-  parseDurationToSeconds,
-  slugifySermonTitle,
-} from '@/lib/sermonUtils'
-import type { AiProviderPreference, SermonThemeWeight } from '@/types'
+  enrichSermonTranscript,
+  type TranscriptSermon,
+} from '@/lib/sermon-ai/transcript-pipeline'
+import { extractSpotifyEpisodeId, slugifySermonTitle } from '@/lib/sermonUtils'
+import type { AiProviderPreference } from '@/types'
 
 export const DEFAULT_SPOTIFY_RSS_URL = 'https://anchor.fm/s/f24b9b94/podcast/rss'
 export const DEFAULT_YOUTUBE_RSS_URL = 'https://www.youtube.com/feeds/videos.xml?playlist_id=PLBI5gIAk9TVM'
 
-const MAX_AUTO_CAPTIONS_PER_SYNC = 2
-const AUTO_CAPTION_RECENT_DAYS = 10
-const AUTO_CAPTION_TIMEOUT_MS = 10_000
-const SANITY_TX_BATCH_SIZE = 50
+const MAX_AUTO_CAPTIONS_PER_SYNC = 1
+const AUTO_CAPTION_TIMEOUT_MS = 50_000
+const AUTO_CAPTION_DEADLINE_MS = 40_000
+/** Retry a sermon that failed, but not on every single run. */
+const AUTO_CAPTION_RETRY_COOLDOWN_MS = 6 * 60 * 60 * 1000
 
 // Curated reference catalogue of confirmed ECCF sermon videos for instant high-accuracy resolution
 const KNOWN_YOUTUBE_SERMONS: Array<{ title: string; youtubeVideoId: string; preacher?: string; series?: string }> = [
@@ -99,6 +97,8 @@ export interface FeedItem {
   thumbnailUrl: string
   videoId?: string
   description?: string
+  /** Direct audio enclosure from the podcast feed, used for transcription. */
+  audioUrl?: string
 }
 
 export function decodeHtmlEntities(str: string): string {
@@ -223,6 +223,14 @@ export function parseFeedXml(xml: string): FeedItem[] {
     const descriptionMatch = match.match(
       /<description[^>]*>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/description>/i
     )
+    const enclosureMatch =
+      match.match(/<enclosure[^>]*url=["']([^"']+)["'][^>]*>/i) ||
+      match.match(/<media:content[^>]*url=["']([^"']+)["'][^>]*>/i)
+    const enclosureType = match.match(/<enclosure[^>]*type=["']([^"']+)["']/i)?.[1] || ''
+    const audioUrl =
+      enclosureMatch && (!enclosureType || /audio|mpeg|mp3|m4a/i.test(enclosureType))
+        ? decodeHtmlEntities(enclosureMatch[1].trim())
+        : ''
 
     const rawTitle = titleMatch ? titleMatch[1].trim() : ''
     const title = decodeHtmlEntities(rawTitle)
@@ -240,6 +248,7 @@ export function parseFeedXml(xml: string): FeedItem[] {
         author: authorMatch ? decodeHtmlEntities(authorMatch[1].trim()) : '',
         thumbnailUrl: imageMatch ? imageMatch[1].trim() : '',
         ...(description ? { description } : {}),
+        ...(audioUrl ? { audioUrl } : {}),
       })
     }
   }
@@ -256,6 +265,43 @@ export function extractYoutubeId(urlStr: string): string | null {
   if (!urlStr) return null
   const match = urlStr.match(/(?:v=|\/embed\/|\/watch\?v=|youtu\.be\/|\/shorts\/)([a-zA-Z0-9_-]{11})/)
   return match ? match[1] : null
+}
+
+let podcastAudioCache: { at: number; items: FeedItem[] } | null = null
+const PODCAST_AUDIO_CACHE_TTL_MS = 5 * 60 * 1000
+
+/**
+ * Finds the podcast MP3 that belongs to a sermon.
+ *
+ * The RSS feed is the source of truth for audio, so the URL is resolved on
+ * demand instead of being copied onto every sermon document.
+ */
+export async function resolvePodcastAudioUrl(sermon: {
+  title?: string
+  spotifyUrl?: string
+}): Promise<string | null> {
+  if (!sermon?.title) return null
+
+  try {
+    const now = Date.now()
+    if (!podcastAudioCache || now - podcastAudioCache.at > PODCAST_AUDIO_CACHE_TTL_MS) {
+      const feedUrl = process.env.SPOTIFY_RSS_URL || DEFAULT_SPOTIFY_RSS_URL
+      const res = await fetch(feedUrl, { cache: 'no-store' })
+      if (!res.ok) return null
+      const xml = await res.text()
+      podcastAudioCache = { at: now, items: parseFeedXml(xml) }
+    }
+
+    const items = podcastAudioCache.items
+    const byLink = sermon.spotifyUrl
+      ? items.find((item) => item.link && item.link === sermon.spotifyUrl)
+      : undefined
+    const match = byLink || items.find((item) => titlesMatch(item.title, sermon.title || ''))
+
+    return match?.audioUrl || null
+  } catch {
+    return null
+  }
 }
 
 /**
@@ -343,6 +389,10 @@ interface SanitySermonDoc {
   notes?: string
   isAutoSynced?: boolean
   transcriptStatus?: string
+  transcriptWordCount?: number
+  transcriptChunkCursor?: number
+  transcriptAudioUrl?: string
+  transcriptLastAttemptAt?: string
 }
 
 function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: string): Promise<T> {
@@ -364,24 +414,11 @@ function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: string): 
   })
 }
 
-function isWithinRecentDays(datePreached?: string, maxDays = AUTO_CAPTION_RECENT_DAYS): boolean {
-  if (!datePreached || !/^\d{4}-\d{2}-\d{2}$/.test(datePreached)) return false
-  const days = lagosDaysBetween(datePreached)
-  return Number.isFinite(days) && days >= -1 && days <= maxDays
-}
-
-function buildSanityThemes(themes: SermonThemeWeight[]): SermonThemeWeight[] {
-  return themes.map((item, idx) => {
-    const slugKey = item.theme
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '')
-      .slice(0, 16)
-    return {
-      _key: `theme-${idx}-${slugKey || 'item'}`,
-      theme: item.theme,
-      weight: item.weight,
-    }
-  })
+function attemptRecentlyFailed(lastAttemptAt?: string): boolean {
+  if (!lastAttemptAt) return false
+  const attempted = Date.parse(lastAttemptAt)
+  if (!Number.isFinite(attempted)) return false
+  return Date.now() - attempted < AUTO_CAPTION_RETRY_COOLDOWN_MS
 }
 
 async function getConfiguredProviderPreference(): Promise<AiProviderPreference> {
@@ -401,114 +438,48 @@ async function getConfiguredProviderPreference(): Promise<AiProviderPreference> 
 async function enrichRecentSermonCaptions(
   sermon: SanitySermonDoc,
   preferred: AiProviderPreference
-): Promise<'enriched' | 'unavailable'> {
-  const videoId = sermon.youtubeVideoId || extractYoutubeId(sermon.youtubeUrl || '')
-  if (!videoId) return 'unavailable'
-
-  const captionRes = await fetchYoutubeCaptionsForVideo(videoId)
-  if (!captionRes.ok) {
-    if (sermon.transcriptStatus !== 'unavailable') {
-      await sanityWriteClient
-        .patch(sermon._id)
-        .set({ transcriptStatus: 'unavailable' })
-        .commit()
-    }
-    return 'unavailable'
+): Promise<'enriched' | 'partial' | 'unavailable'> {
+  const attemptedAt = new Date().toISOString()
+  try {
+    await sanityWriteClient
+      .patch(sermon._id)
+      .set({ transcriptLastAttemptAt: attemptedAt })
+      .commit()
+    sermon.transcriptLastAttemptAt = attemptedAt
+  } catch (err) {
+    console.warn('[runSermonSync] Could not record transcript attempt time:', err)
   }
 
-  const cleanId = sermon._id.replace(/^drafts\./, '').trim()
-  const isDraft = sermon._id.startsWith('drafts.')
-  const idPrefix = cleanId.replace(/[^a-zA-Z0-9_-]/g, '_')
-  const durationSeconds = sermon.durationSeconds ?? parseDurationToSeconds(sermon.duration)
+  // Captions first (free and human-authored), then the podcast audio for the
+  // same episode. Audio progress is saved per chunk, so a long sermon can
+  // finish across several runs instead of being abandoned.
+  const audioUrl = await resolvePodcastAudioUrl(sermon)
+  const result = await enrichSermonTranscript(sermon as unknown as TranscriptSermon, {
+    audioUrl: audioUrl || undefined,
+    preferred,
+    deadlineMs: Date.now() + AUTO_CAPTION_DEADLINE_MS,
+  })
 
-  // Clear existing segments before writing updated ones
-  const existingSegIds = await sanityWriteClient.fetch<string[]>(
-    `*[_type == "sermonSegment" && (sermonId == $cleanId || sermonId == $rawId || sermon._ref == $cleanId || sermon._ref == $rawId)]._id`,
-    { cleanId, rawId: sermon._id }
-  )
-  if (Array.isArray(existingSegIds) && existingSegIds.length > 0) {
-    for (let i = 0; i < existingSegIds.length; i += SANITY_TX_BATCH_SIZE) {
-      const batch = existingSegIds.slice(i, i + SANITY_TX_BATCH_SIZE)
-      const tx = sanityWriteClient.transaction()
-      for (const segId of batch) {
-        tx.delete(segId)
-      }
-      await tx.commit()
-    }
+  if (result.outcome === 'enriched') {
+    sermon.transcriptStatus = 'ready'
+    return 'enriched'
   }
 
-  // Write segment documents in batches
-  for (let i = 0; i < captionRes.parsed.chunks.length; i += SANITY_TX_BATCH_SIZE) {
-    const batch = captionRes.parsed.chunks.slice(i, i + SANITY_TX_BATCH_SIZE)
-    const tx = sanityWriteClient.transaction()
-    for (const chunk of batch) {
-      tx.createOrReplace({
-        _id: `sermonSegment-${idPrefix}-${String(chunk.segmentIndex).padStart(4, '0')}`,
-        _type: 'sermonSegment',
-        sermon: {
-          _type: 'reference',
-          _ref: cleanId,
-          ...(isDraft ? { _weak: true } : {}),
-        },
-        sermonId: cleanId,
-        sermonTitle: sermon.title,
-        ...(sermon.preacher ? { preacher: sermon.preacher } : {}),
-        ...(sermon.series ? { series: sermon.series } : {}),
-        ...(sermon.datePreached ? { datePreached: sermon.datePreached } : {}),
-        ...(durationSeconds !== undefined ? { durationSeconds } : {}),
-        isPublished: sermon.isPublished !== false,
-        segmentIndex: chunk.segmentIndex,
-        startSeconds: chunk.startSeconds,
-        endSeconds: chunk.endSeconds,
-        timestampLabel: chunk.timestampLabel,
-        text: chunk.text,
-      })
-    }
-    await tx.commit()
+  if (result.outcome === 'partial') {
+    sermon.transcriptStatus = 'waiting'
+    return 'partial'
   }
 
-  const extracted = await extractSermonThemes(
-    {
-      title: sermon.title,
-      preacher: sermon.preacher,
-      notes: sermon.notes,
-      transcriptExcerpt: captionRes.parsed.fullTextPreview,
-    },
-    preferred
-  )
-  const aiThemes = buildSanityThemes(extracted.themes)
-
-  const patchSet: Record<string, unknown> = {
-    transcriptStatus: 'ready',
-    transcriptSource: 'youtube_captions',
-    transcriptWordCount: captionRes.parsed.wordCount,
-    transcriptUpdatedAt: new Date().toISOString(),
-    aiThemes,
+  // A failed attempt must not discard a transcript we already have.
+  if (!(sermon.transcriptWordCount || 0) && sermon.transcriptStatus !== 'unavailable') {
+    await sanityWriteClient
+      .patch(sermon._id)
+      .set({ transcriptStatus: 'unavailable' })
+      .commit()
+    sermon.transcriptStatus = 'unavailable'
   }
 
-  if (
-    extracted.topics &&
-    extracted.topics.length > 0 &&
-    (!sermon.topics ||
-      sermon.topics.length === 0 ||
-      sermon.topics.every((t) => {
-        const lower = t.trim().toLowerCase()
-        return lower === 'faith' || lower === 'sermon' || lower === ''
-      }))
-  ) {
-    patchSet.topics = extracted.topics
-  }
-
-  if (
-    extracted.scriptureReference &&
-    (!sermon.scriptureReference || sermon.scriptureReference.trim() === 'Scripture Reference')
-  ) {
-    patchSet.scriptureReference = extracted.scriptureReference
-  }
-
-  await sanityWriteClient.patch(sermon._id).set(patchSet).commit()
-  sermon.transcriptStatus = 'ready'
-  return 'enriched'
+  return 'unavailable'
 }
 
 async function bumpAiSearchContentChanges() {
@@ -555,6 +526,7 @@ export async function runSermonSync() {
     youtube: { itemsFetched: 0, created: 0, updated: 0, skipped: 0 },
     resolvedFromYouTube: 0,
     captionsEnriched: 0,
+    captionsPartial: 0,
   }
 
   // Fetch all existing sermons from Sanity to allow fast in-memory normalized title matching
@@ -579,7 +551,11 @@ export async function runSermonSync() {
       thumbnailUrl,
       notes,
       isAutoSynced,
-      transcriptStatus
+      transcriptStatus,
+      transcriptWordCount,
+      transcriptChunkCursor,
+      transcriptAudioUrl,
+      transcriptLastAttemptAt
     }`
   )
 
@@ -829,16 +805,32 @@ export async function runSermonSync() {
   }
 
   // -------------------------------------------------------------------------
-  // 4. Bounded Caption & AI Theme Enrichment (max 2 recent sermons <= 10 days old)
+  // 4. Transcript enrichment (one sermon per run)
+  //
+  // There used to be a 10-day window here. Anything that failed inside the
+  // window was silently abandoned forever, which is how four sermons lost their
+  // transcripts. Now every sermon without a transcript stays eligible until it
+  // succeeds, with a cooldown so one permanently broken video cannot block the
+  // queue.
   // -------------------------------------------------------------------------
   const captionCandidates = existingSermons
-    .filter(
-      (s) =>
-        Boolean(s.youtubeVideoId || extractYoutubeId(s.youtubeUrl || '')) &&
-        s.transcriptStatus !== 'ready' &&
-        isWithinRecentDays(s.datePreached, AUTO_CAPTION_RECENT_DAYS)
-    )
-    .sort((a, b) => (b.datePreached || '').localeCompare(a.datePreached || ''))
+    .filter((s) => {
+      if (s.transcriptStatus === 'ready') return false
+      // A transcription that already saved chunks is always resumed first.
+      if ((s.transcriptChunkCursor || 0) > 0) return true
+      // Only back off from sermons that hard-failed; "waiting" means a
+      // transient problem (rate limit, timeout) that deserves an immediate retry.
+      if (s.transcriptStatus === 'unavailable') {
+        return !attemptRecentlyFailed(s.transcriptLastAttemptAt)
+      }
+      return true
+    })
+    .sort((a, b) => {
+      const aResume = (a.transcriptChunkCursor || 0) > 0 ? 0 : 1
+      const bResume = (b.transcriptChunkCursor || 0) > 0 ? 0 : 1
+      if (aResume !== bResume) return aResume - bResume
+      return (b.datePreached || '').localeCompare(a.datePreached || '')
+    })
     .slice(0, MAX_AUTO_CAPTIONS_PER_SYNC)
 
   if (captionCandidates.length > 0) {
@@ -852,6 +844,8 @@ export async function runSermonSync() {
         )
         if (outcome === 'enriched') {
           results.captionsEnriched++
+        } else if (outcome === 'partial') {
+          results.captionsPartial++
         }
       } catch (err) {
         console.warn(`[runSermonSync] Caption enrichment skipped/timed out for ${candidate._id}:`, err)
@@ -865,7 +859,8 @@ export async function runSermonSync() {
     results.spotify.created > 0 ||
     results.spotify.updated > 0 ||
     results.resolvedFromYouTube > 0 ||
-    results.captionsEnriched > 0
+    results.captionsEnriched > 0 ||
+    results.captionsPartial > 0
 
   if (hasContentMutation) {
     await bumpAiSearchContentChanges()

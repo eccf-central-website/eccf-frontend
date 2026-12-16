@@ -348,7 +348,7 @@ export interface SermonThemeWeight {
 }
 
 export type SermonTranscriptStatus = 'ready' | 'waiting' | 'unavailable'
-export type SermonTranscriptSource = 'youtube_captions' | 'uploaded_vtt' | 'manual'
+export type SermonTranscriptSource = 'youtube_captions' | 'uploaded_vtt' | 'manual' | 'audio_transcription'
 
 export interface SermonVault {
   _id: string
@@ -375,6 +375,12 @@ export interface SermonVault {
   transcriptSource?: SermonTranscriptSource
   transcriptWordCount?: number
   transcriptUpdatedAt?: string
+  /** Chunk cursor for an interrupted audio transcription. */
+  transcriptChunkCursor?: number
+  /** Podcast MP3 used for audio transcription. */
+  transcriptAudioUrl?: string
+  /** Last time the pipeline attempted to build a transcript. */
+  transcriptLastAttemptAt?: string
   aiThemes?: SermonThemeWeight[]
 }
 

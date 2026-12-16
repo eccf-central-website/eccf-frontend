@@ -141,6 +141,8 @@ export const SERMON_BY_ID_QUERY = `
     transcriptSource,
     transcriptWordCount,
     transcriptUpdatedAt,
+    transcriptChunkCursor,
+    transcriptAudioUrl,
     aiThemes
   }
 `

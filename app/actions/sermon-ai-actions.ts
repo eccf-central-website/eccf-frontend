@@ -21,10 +21,20 @@ import {
   type ParsedTranscriptResult,
 } from '@/lib/sermon-ai/vtt'
 import {
-  getYoutubeVideoId,
-  parseDurationToSeconds,
-  slugifySermonTitle,
-} from '@/lib/sermonUtils'
+  buildSanityThemes,
+  cleanDocumentId,
+  deleteSermonSegmentsForSermon,
+  finalizeSermonTranscript,
+  replaceSermonSegments,
+  SANITY_TX_BATCH_SIZE,
+} from '@/lib/sermon-ai/persist-transcript'
+import {
+  enrichSermonTranscript,
+  transcribeSermonFromAudio,
+  type TranscriptSermon,
+} from '@/lib/sermon-ai/transcript-pipeline'
+import { resolvePodcastAudioUrl } from '@/lib/sermonSync'
+import { getYoutubeVideoId, slugifySermonTitle } from '@/lib/sermonUtils'
 import type {
   AiProviderPreference,
   AiSearchCacheStats,
@@ -37,9 +47,8 @@ import type {
 } from '@/types'
 
 const MAX_CAPTION_FILE_BYTES = 2 * 1024 * 1024 // 2 MB
-const SANITY_TX_BATCH_SIZE = 50
 const POLL_MAX_SERMONS = 10
-const POLL_TIME_BUDGET_MS = 20_000
+const POLL_TIME_BUDGET_MS = 45_000
 
 const ADMIN_AI_CONFIG_DOC_QUERY = `
   coalesce(
@@ -80,14 +89,6 @@ function canFallbackToMockInDev(): boolean {
 
 function getReadClient() {
   return sanityPrivateClient.config().token ? sanityPrivateClient : sanityWriteClient
-}
-
-function cleanDocumentId(id: string): string {
-  return id.replace(/^drafts\./, '').trim()
-}
-
-function sanitizeSegmentIdPrefix(sermonId: string): string {
-  return cleanDocumentId(sermonId).replace(/[^a-zA-Z0-9_-]/g, '_')
 }
 
 async function verifyMediaLeaderAuth() {
@@ -169,51 +170,6 @@ async function bumpAiSearchContentChanges() {
   }
 }
 
-async function deleteSermonSegmentsForSermon(sermonId: string): Promise<number> {
-  const cleanId = cleanDocumentId(sermonId)
-  const segmentIds = await sanityWriteClient.fetch<string[]>(
-    `*[_type == "sermonSegment" && (sermonId == $cleanId || sermonId == $rawId || sermon._ref == $cleanId || sermon._ref == $rawId)]._id`,
-    { cleanId, rawId: sermonId }
-  )
-
-  if (!Array.isArray(segmentIds) || segmentIds.length === 0) {
-    return 0
-  }
-
-  for (let i = 0; i < segmentIds.length; i += SANITY_TX_BATCH_SIZE) {
-    const batch = segmentIds.slice(i, i + SANITY_TX_BATCH_SIZE)
-    const tx = sanityWriteClient.transaction()
-    for (const segId of batch) {
-      tx.delete(segId)
-    }
-    await tx.commit()
-  }
-
-  return segmentIds.length
-}
-
-function buildSanityThemes(themes: SermonThemeWeight[]): SermonThemeWeight[] {
-  return themes.map((item, idx) => {
-    const slugKey = item.theme
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '')
-      .slice(0, 16)
-    return {
-      _key: `theme-${idx}-${slugKey || 'item'}`,
-      theme: item.theme,
-      weight: item.weight,
-    }
-  })
-}
-
-function hasOnlyPlaceholderTopics(topics?: string[]): boolean {
-  if (!Array.isArray(topics) || topics.length === 0) return true
-  return topics.every((topic) => {
-    const lower = topic.trim().toLowerCase()
-    return lower === 'faith' || lower === 'sermon' || lower === ''
-  })
-}
-
 async function replaceSermonSegmentsAndThemes(
   sermon: SermonVault,
   parsed: ParsedTranscriptResult,
@@ -223,97 +179,17 @@ async function replaceSermonSegmentsAndThemes(
   wordCount: number
   segmentCount: number
 }> {
-  const cleanId = cleanDocumentId(sermon._id)
-  const isDraft = sermon._id.startsWith('drafts.')
-  const idPrefix = sanitizeSegmentIdPrefix(sermon._id)
-  const durationSeconds = sermon.durationSeconds ?? parseDurationToSeconds(sermon.duration)
+  await replaceSermonSegments(sermon, parsed.chunks)
 
-  // 1. Remove any stale segments for this sermon before writing fresh segments
-  await deleteSermonSegmentsForSermon(sermon._id)
-
-  // 2. Write new sermonSegment documents in batched transactions
-  for (let i = 0; i < parsed.chunks.length; i += SANITY_TX_BATCH_SIZE) {
-    const batch = parsed.chunks.slice(i, i + SANITY_TX_BATCH_SIZE)
-    const tx = sanityWriteClient.transaction()
-
-    for (const chunk of batch) {
-      const segDocId = `sermonSegment-${idPrefix}-${String(chunk.segmentIndex).padStart(4, '0')}`
-      tx.createOrReplace({
-        _id: segDocId,
-        _type: 'sermonSegment',
-        sermon: {
-          _type: 'reference',
-          _ref: cleanId,
-          ...(isDraft ? { _weak: true } : {}),
-        },
-        sermonId: cleanId,
-        sermonTitle: sermon.title,
-        ...(sermon.preacher ? { preacher: sermon.preacher } : {}),
-        ...(sermon.series ? { series: sermon.series } : {}),
-        ...(sermon.datePreached ? { datePreached: sermon.datePreached } : {}),
-        ...(durationSeconds !== undefined ? { durationSeconds } : {}),
-        isPublished: sermon.isPublished !== false,
-        segmentIndex: chunk.segmentIndex,
-        startSeconds: chunk.startSeconds,
-        endSeconds: chunk.endSeconds,
-        timestampLabel: chunk.timestampLabel,
-        text: chunk.text,
-      })
-    }
-
-    await tx.commit()
-  }
-
-  // 3. Extract AI-weighted themes (with deterministic fallback if no provider key is set)
   const preferred = await getConfiguredProviderPreference()
-  const extracted = await extractSermonThemes(
-    {
-      title: sermon.title,
-      preacher: sermon.preacher,
-      notes: sermon.notes,
-      transcriptExcerpt: parsed.fullTextPreview,
-    },
-    preferred
-  )
-  const aiThemes = buildSanityThemes(extracted.themes)
+  const persisted = await finalizeSermonTranscript(sermon, parsed, source, preferred)
 
-  // 4. Patch parent sermonVault document with transcript status, metrics, and themes
-  const extractedYoutubeId = !sermon.youtubeVideoId ? getYoutubeVideoId(sermon) : undefined
-  const patchSet: Record<string, unknown> = {
-    transcriptStatus: 'ready',
-    transcriptSource: source,
-    transcriptWordCount: parsed.wordCount,
-    transcriptUpdatedAt: new Date().toISOString(),
-    aiThemes,
-    ...(extractedYoutubeId ? { youtubeVideoId: extractedYoutubeId } : {}),
-  }
-
-  if (
-    extracted.topics &&
-    extracted.topics.length > 0 &&
-    hasOnlyPlaceholderTopics(sermon.topics)
-  ) {
-    patchSet.topics = extracted.topics
-  }
-
-  if (
-    extracted.scriptureReference &&
-    (!sermon.scriptureReference || sermon.scriptureReference.trim() === 'Scripture Reference')
-  ) {
-    patchSet.scriptureReference = extracted.scriptureReference
-  }
-
-  await sanityWriteClient.patch(sermon._id).set(patchSet).commit()
-
-  // 5. Bump cache staleness counter & revalidate public/dashboard routes
   await bumpAiSearchContentChanges()
-  revalidateSermonRoutes(sermon.slug || slugifySermonTitle(sermon.title, cleanId))
+  revalidateSermonRoutes(
+    sermon.slug || slugifySermonTitle(sermon.title, cleanDocumentId(sermon._id))
+  )
 
-  return {
-    aiThemes,
-    wordCount: parsed.wordCount,
-    segmentCount: parsed.chunks.length,
-  }
+  return persisted
 }
 
 function buildFallbackSecretStatus(): AiSearchSecretStatus {
@@ -409,6 +285,41 @@ export async function fetchYoutubeCaptionsForSermonAction(sermonId: string): Pro
         }
       }
 
+      // YouTube refused the captions (cloud IP, bot wall, or no track). Fall back
+      // to the podcast audio published with the same episode.
+      const audioUrl = await resolvePodcastAudioUrl(sermon)
+      if (audioUrl) {
+        const audioResult = await transcribeSermonFromAudio(sermon as TranscriptSermon, audioUrl, {
+          preferred: await getConfiguredProviderPreference(),
+          deadlineMs: Date.now() + 40_000,
+        })
+
+        if (audioResult.outcome === 'enriched') {
+          await bumpAiSearchContentChanges()
+          revalidateSermonRoutes(sermon.slug)
+          return {
+            success: true,
+            transcriptStatus: 'ready',
+            transcriptSource: 'audio_transcription',
+            transcriptWordCount: audioResult.wordCount,
+            segmentCount: audioResult.segmentCount,
+            warning:
+              'YouTube refused the caption request, so the podcast audio was transcribed instead.',
+          }
+        }
+
+        if (audioResult.outcome === 'partial') {
+          await bumpAiSearchContentChanges()
+          revalidateSermonRoutes(sermon.slug)
+          return {
+            success: false,
+            transcriptStatus: 'waiting',
+            warning: `Audio transcription is in progress (${audioResult.chunksDone} of ${audioResult.totalChunks} parts saved). It will continue automatically.`,
+            error: audioResult.reason,
+          }
+        }
+      }
+
       try {
         await sanityWriteClient
           .patch(sermon._id)
@@ -425,7 +336,6 @@ export async function fetchYoutubeCaptionsForSermonAction(sermonId: string): Pro
         error: captionResult.reason || 'YouTube captions are not available for this video.',
       }
     }
-
     const persisted = await replaceSermonSegmentsAndThemes(
       sermon,
       captionResult.parsed,
@@ -705,6 +615,9 @@ export async function pollMissingCaptionsAction(): Promise<{
         youtubeUrl,
         youtubeVideoId,
         notes,
+        transcriptWordCount,
+        transcriptChunkCursor,
+        transcriptAudioUrl,
         "transcriptStatus": coalesce(transcriptStatus, "waiting")
       }`
     )
@@ -715,52 +628,50 @@ export async function pollMissingCaptionsAction(): Promise<{
     let unavailable = 0
     let sampleReason: string | undefined
     const startedAt = Date.now()
+    const preferred = await getConfiguredProviderPreference()
 
-    for (let i = 0; i < sermons.length; i += 3) {
+    for (const sermon of sermons) {
       if (Date.now() - startedAt > POLL_TIME_BUDGET_MS) {
         break
       }
 
-      const batch = sermons.slice(i, i + 3)
-      await Promise.all(
-        batch.map(async (sermon) => {
-          const videoId = getYoutubeVideoId(sermon)
-          if (!videoId) return
+      const videoId = getYoutubeVideoId(sermon)
+      if (!videoId) continue
 
-          checked += 1
-          try {
-            const captionResult = await fetchYoutubeCaptionsForVideo(videoId)
-            if (captionResult.ok) {
-              await replaceSermonSegmentsAndThemes(
-                sermon,
-                captionResult.parsed,
-                'youtube_captions'
-              )
-              updated += 1
-            } else {
-              if (!sampleReason && captionResult.reason) {
-                sampleReason = captionResult.reason
-              }
-              if (sermon.transcriptStatus !== 'unavailable') {
-                await sanityWriteClient
-                  .patch(sermon._id)
-                  .set({ transcriptStatus: 'unavailable' })
-                  .commit()
-              }
-              unavailable += 1
-            }
-          } catch (itemErr) {
-            console.warn(
-              `[pollMissingCaptionsAction] Failed polling sermon ${sermon._id}:`,
-              itemErr
-            )
-            if (!sampleReason && itemErr instanceof Error) {
-              sampleReason = itemErr.message
-            }
-            unavailable += 1
-          }
+      checked += 1
+      try {
+        // Captions first, then the podcast audio for the same episode. The
+        // audio path saves progress per chunk, so a long sermon can finish
+        // across several polling runs without starting over.
+        const audioUrl = await resolvePodcastAudioUrl(sermon)
+        const result = await enrichSermonTranscript(sermon as TranscriptSermon, {
+          audioUrl: audioUrl || undefined,
+          preferred,
+          deadlineMs: Date.now() + 30_000,
         })
-      )
+
+        if (result.outcome === 'enriched') {
+          updated += 1
+        } else if (result.outcome === 'partial') {
+          updated += 1
+          if (!sampleReason) sampleReason = result.reason
+        } else {
+          if (!sampleReason && result.reason) sampleReason = result.reason
+          if (sermon.transcriptStatus !== 'unavailable' && !(sermon.transcriptWordCount || 0)) {
+            await sanityWriteClient
+              .patch(sermon._id)
+              .set({ transcriptStatus: 'unavailable' })
+              .commit()
+          }
+          unavailable += 1
+        }
+      } catch (itemErr) {
+        console.warn(`[pollMissingCaptionsAction] Failed polling sermon ${sermon._id}:`, itemErr)
+        if (!sampleReason && itemErr instanceof Error) {
+          sampleReason = itemErr.message
+        }
+        unavailable += 1
+      }
     }
 
     if (updated > 0 || unavailable > 0) {

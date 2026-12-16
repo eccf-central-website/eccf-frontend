@@ -13,6 +13,9 @@ import { constantTimeStringEqual } from '@/lib/security/constant-time'
 import { runSermonSync } from '@/lib/sermonSync'
 
 export const dynamic = 'force-dynamic'
+// Audio transcription needs more than the default function budget: a single
+// sermon can be a 90-minute file, transcribed in resumable byte-range chunks.
+export const maxDuration = 60
 
 export async function POST(request: Request) {
   try {
