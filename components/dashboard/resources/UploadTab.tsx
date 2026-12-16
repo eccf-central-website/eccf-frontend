@@ -14,6 +14,7 @@ import {
 import { Button } from '@/components/dashboard/ui/button'
 import { Input } from '@/components/dashboard/ui/input'
 import { Label } from '@/components/dashboard/ui/label'
+import { RecordSheet } from '@/components/dashboard/ui/record-sheet'
 import { StatusBadge } from '@/components/dashboard/ui/status-badge'
 import {
   Card,
@@ -24,10 +25,13 @@ import {
 } from '@/components/dashboard/ui/card'
 import { toastError, toastFromResult, toastSuccess } from '@/lib/dashboard/toast'
 import { bulkCreateResources, type BulkCreateResult } from '@/app/actions/resource-bulk-actions'
+import { createCourse } from '@/app/actions/resource-actions'
 import {
   composeResourceTitle,
   formatBytes,
   inferMetadataFromFilename,
+  normalizeCourseCode,
+  normalizeLevel,
   normalizeSession,
 } from '@/lib/resources/slug'
 import {
@@ -178,6 +182,15 @@ export default function UploadTab({
   const [batchSemester, setBatchSemester] = useState<ResourceSemester>('First')
   const [batchType, setBatchType] = useState<ResourceType>('Past Question')
   const [batchLabel, setBatchLabel] = useState('')
+
+  // Create-course-from-upload flow
+  const [creatingCourseRowId, setCreatingCourseRowId] = useState<string | null>(null)
+  const [newCourseCode, setNewCourseCode] = useState('')
+  const [newCourseTitle, setNewCourseTitle] = useState('')
+  const [newCourseLevel, setNewCourseLevel] = useState('100')
+  const [newCourseUnits, setNewCourseUnits] = useState('')
+  const [newCourseDepartmentId, setNewCourseDepartmentId] = useState('')
+  const [creatingCourseBusy, setCreatingCourseBusy] = useState(false)
 
   const [rows, setRows] = useState<UploadRow[]>([])
   const [batchProgress, setBatchProgress] = useState<{ done: number; total: number } | null>(null)
@@ -565,6 +578,57 @@ export default function UploadTab({
     onRefresh()
   }
 
+  async function handleCreateCourse() {
+    if (creatingCourseBusy) return
+    if (!newCourseDepartmentId) {
+      toastError('Please select a department.')
+      return
+    }
+    const code = normalizeCourseCode(newCourseCode)
+    if (!code) {
+      toastError('Use a course code like CSC 301.')
+      return
+    }
+    const title = newCourseTitle.trim()
+    if (title.length < 3) {
+      toastError('Course title must be at least 3 characters.')
+      return
+    }
+    const level = normalizeLevel(newCourseLevel)
+    if (!level) {
+      toastError('Choose a level between 100 and 600.')
+      return
+    }
+    const units =
+      newCourseUnits.trim() !== '' ? Number(newCourseUnits) : undefined
+
+    setCreatingCourseBusy(true)
+    const result = await createCourse({
+      code,
+      title,
+      departmentId: newCourseDepartmentId,
+      level,
+      units,
+    })
+    setCreatingCourseBusy(false)
+
+    if (result.ok && creatingCourseRowId) {
+      const newCourseId = result.data.id
+      updateRow(creatingCourseRowId, {
+        courseId: newCourseId,
+        fieldError: undefined,
+      })
+      setCreatingCourseRowId(null)
+      setNewCourseCode('')
+      setNewCourseTitle('')
+      setNewCourseDepartmentId('')
+      setNewCourseUnits('')
+            toastSuccess(`Course ${code} created and assigned.`)
+    } else if (!result.ok) {
+      toastError(result.error)
+    }
+  }
+
   return (
     <div className="space-y-5">
       {/* Step 1 — Drop */}
@@ -832,8 +896,8 @@ export default function UploadTab({
                             )}
                             {row.inferredCode && !row.courseId && (
                               <p className="mt-1 text-xs text-muted-foreground">
-                                Looks like {row.inferredCode} — pick a course or create it in
-                                Taxonomy.
+                                Looks like {row.inferredCode} — pick a course or create
+                                one below.
                               </p>
                             )}
                           </td>
@@ -845,15 +909,33 @@ export default function UploadTab({
                               id={`row-course-${row.id}`}
                               value={row.courseId}
                               disabled={locked}
-                              onChange={(event) =>
+                              onChange={(event) => {
+                                const value = event.target.value
+                                if (value === '__create__') {
+                                  event.target.value = ''
+                                  setCreatingCourseRowId(row.id)
+                                  setNewCourseDepartmentId(
+                                    batchDepartmentId ||
+                                      taxonomy.departments.find(
+                                        (d) => d._id === row.courseId
+                                      )?._id ||
+                                      ''
+                                  )
+                                  setNewCourseCode(row.inferredCode || '')
+                                  setNewCourseTitle(row.filename.replace(/\.pdf$/i, '').slice(0, 160) || 'New course')
+                                  setNewCourseLevel(row.level)
+                                  setNewCourseUnits('')
+                                                                    return
+                                }
                                 updateRow(row.id, {
-                                  courseId: event.target.value,
+                                  courseId: value,
                                   fieldError: undefined,
                                 })
-                              }
+                              }}
                               className={tableFieldClass}
                             >
                               <option value="">Select course…</option>
+                              <option value="__create__">+ Create new course…</option>
                               {coursesByDepartment.map(([departmentName, list]) => (
                                 <optgroup key={departmentName} label={departmentName}>
                                   {list.map((course) => (
@@ -1141,6 +1223,137 @@ export default function UploadTab({
           )}
         </CardContent>
       </Card>
+
+      {creatingCourseRowId && (
+        <RecordSheet
+          open
+          onOpenChange={(open) => {
+            if (!open && !creatingCourseBusy) {
+              setCreatingCourseRowId(null)
+              setNewCourseCode('')
+              setNewCourseTitle('')
+              setNewCourseDepartmentId('')
+              setNewCourseUnits('')
+                          }
+          }}
+          title="Create new course"
+          description="Create a course so this file can be filed against it."
+          footer={
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                className="min-h-11"
+                disabled={creatingCourseBusy || !newCourseDepartmentId}
+                onClick={handleCreateCourse}
+              >
+                {creatingCourseBusy ? (
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                ) : null}
+                Create course
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                className="min-h-11"
+                disabled={creatingCourseBusy}
+                onClick={() => {
+                  setCreatingCourseRowId(null)
+                  setNewCourseCode('')
+                  setNewCourseTitle('')
+                  setNewCourseDepartmentId('')
+                  setNewCourseUnits('')
+                                  }}
+              >
+                Cancel
+              </Button>
+            </div>
+          }
+        >
+          <div className="space-y-5 px-5 py-5 sm:px-6">
+            <div className="space-y-1.5">
+              <Label htmlFor="new-course-code">Course code</Label>
+              <Input
+                id="new-course-code"
+                value={newCourseCode}
+                onChange={(e) => setNewCourseCode(e.target.value)}
+                placeholder="CSC 301"
+                disabled={creatingCourseBusy}
+                maxLength={20}
+                autoComplete="off"
+              />
+              <p className="text-xs text-muted-foreground">
+                Saved in upper case, e.g. CSC 301.
+              </p>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="new-course-title">Title</Label>
+              <Input
+                id="new-course-title"
+                value={newCourseTitle}
+                onChange={(e) => setNewCourseTitle(e.target.value)}
+                placeholder="Data Structures and Algorithms"
+                disabled={creatingCourseBusy}
+                maxLength={160}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="new-course-department">Department</Label>
+              <select
+                id="new-course-department"
+                value={newCourseDepartmentId}
+                onChange={(e) => setNewCourseDepartmentId(e.target.value)}
+                disabled={creatingCourseBusy}
+                className={tableFieldClass}
+              >
+                <option value="">Select department…</option>
+                {taxonomy.departments.map((department) => (
+                  <option key={department._id} value={department._id}>
+                    {department.name}
+                    {department.code ? ` (${department.code})` : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="new-course-level">Level</Label>
+                <select
+                  id="new-course-level"
+                  value={newCourseLevel}
+                  onChange={(e) => setNewCourseLevel(e.target.value)}
+                  disabled={creatingCourseBusy}
+                  className={tableFieldClass}
+                >
+                  {ACADEMIC_LEVELS.map((level) => (
+                    <option key={level} value={level}>
+                      {level} Level
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="new-course-units">Units (optional)</Label>
+                <Input
+                  id="new-course-units"
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={12}
+                  step={1}
+                  value={newCourseUnits}
+                  onChange={(e) => setNewCourseUnits(e.target.value)}
+                  placeholder="3"
+                  disabled={creatingCourseBusy}
+                />
+              </div>
+            </div>
+
+          </div>
+        </RecordSheet>
+      )}
     </div>
   )
 }
