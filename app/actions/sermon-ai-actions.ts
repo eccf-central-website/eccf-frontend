@@ -395,6 +395,20 @@ export async function fetchYoutubeCaptionsForSermonAction(sermonId: string): Pro
 
     const captionResult = await fetchYoutubeCaptionsForVideo(videoId)
     if (!captionResult.ok) {
+      // A failed re-fetch is an access problem, not a reason to discard a
+      // transcript we already have. Only mark "unavailable" when there is
+      // nothing searchable to lose.
+      const existingWords = sermon.transcriptWordCount || 0
+      if (existingWords >= MIN_TRANSCRIPT_WORDS) {
+        return {
+          success: false,
+          transcriptStatus: sermon.transcriptStatus || 'ready',
+          error: `${
+            captionResult.reason || 'YouTube captions are not available for this video.'
+          } The existing transcript (${existingWords.toLocaleString()} words) was kept.`,
+        }
+      }
+
       try {
         await sanityWriteClient
           .patch(sermon._id)
