@@ -12,6 +12,7 @@ import {
   CalendarCheck,
   HeartHandshake,
   LayoutDashboard,
+  LibraryBig,
   Megaphone,
   NotebookPen,
   Radio,
@@ -32,7 +33,7 @@ export interface NavItem {
   icon: LucideIcon | React.ComponentType<{ className?: string; size?: number | string }>
 }
 
-export type NavGroupId = 'today' | 'people' | 'care' | 'stewardship'
+export type NavGroupId = 'today' | 'people' | 'care' | 'academic' | 'stewardship'
 
 export interface NavGroup {
   id: NavGroupId
@@ -78,6 +79,12 @@ export const NAV_ITEMS: readonly NavItem[] = [
     href: SECTION_PATHS.sermons,
     icon: Radio,
   },
+  {
+    section: 'resources',
+    label: 'Academic Vault',
+    href: SECTION_PATHS.resources,
+    icon: LibraryBig,
+  },
   // Settings is a real RBAC section but is rendered as the pinned sidebar
   // footer item and the pinned All-sheet entry, never in the flat list.
   { section: 'settings', label: 'Settings', href: SECTION_PATHS.settings, icon: Settings },
@@ -87,6 +94,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
   { id: 'today', label: 'Today', sections: ['overview'] },
   { id: 'people', label: 'People', sections: ['executives', 'workers', 'firstTimers'] },
   { id: 'care', label: 'Care & services', sections: ['attendance', 'welfare', 'prayerRequests'] },
+  { id: 'academic', label: 'Academics', sections: ['resources'] },
   {
     id: 'stewardship',
     label: 'Stewardship',

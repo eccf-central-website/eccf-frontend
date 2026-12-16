@@ -15,6 +15,7 @@ import { Menu, X } from 'lucide-react'
 
 const navLinks = [
   { label: 'Sermons', href: '/sermons' },
+  { label: 'Resources', href: '/resources' },
   { label: 'Giving', href: '/#giving' },
   { label: 'About', href: '/about' },
   { label: 'Updates', href: '/updates' },

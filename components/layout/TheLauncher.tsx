@@ -34,6 +34,7 @@ import {
   Calendar,
   Radio,
   Footprints,
+  BookOpen,
 } from 'lucide-react'
 import { submitFirstTimer } from '@/app/actions/intake-actions'
 import TurnstileWidget from '@/components/forms/TurnstileWidget'
@@ -272,7 +273,18 @@ export default function TheLauncher() {
                       Weekly Podcasts & Messages
                     </Link>
 
-                    {/* 5. GIVE ONLINE */}
+                    {/* 5. ACADEMIC RESOURCES */}
+                    <Link
+                      href="/resources"
+                      onClick={() => setIsOpen(false)}
+                      className={`w-full rounded-2xl bg-[#233138] hover:bg-[#2b3c45] border border-white/10 text-center font-bold text-white transition-all duration-200 hover:scale-[1.01] active:scale-[0.99] shadow-md block ${
+                        isExpanded ? 'py-5 px-8 text-xl sm:text-2xl' : 'py-4 px-6 text-base sm:text-lg'
+                      }`}
+                    >
+                      Past Questions &amp; Resources
+                    </Link>
+
+                    {/* 6. GIVE ONLINE */}
                     <Link
                       href="/#giving"
                       onClick={() => setIsOpen(false)}
@@ -503,6 +515,18 @@ export default function TheLauncher() {
                         <span className="text-sm sm:text-base font-bold text-white">Spotify & YouTube Podcasts</span>
                       </div>
                       <span className="text-xs text-slate-300 font-medium">Audio/Video</span>
+                    </Link>
+
+                    <Link
+                      href="/resources"
+                      onClick={() => setIsOpen(false)}
+                      className="flex items-center justify-between p-3.5 sm:p-4 rounded-2xl bg-[#233138] hover:bg-[#2b3c45] border border-white/5 transition-all"
+                    >
+                      <div className="flex items-center gap-3">
+                        <BookOpen className="h-5 w-5 text-sky-400 shrink-0" />
+                        <span className="text-sm sm:text-base font-bold text-white">Academic Resources Vault</span>
+                      </div>
+                      <span className="text-xs text-slate-300 font-medium">Past Questions</span>
                     </Link>
                   </div>
                 </div>

@@ -35,6 +35,25 @@ export const sanityClient = createClient({
 })
 
 /**
+ * Academic Resources Vault catalogue client.
+ *
+ * Uses the Sanity API CDN (`useCdn: true`) because the vault reads the whole
+ * published catalogue once per revalidation, never per visitor. Private
+ * datasets are cached by the API CDN keyed by the access token. Existing
+ * clients above are intentionally untouched.
+ */
+export const sanityCatalogClient = createClient({
+  projectId,
+  dataset,
+  apiVersion: '2025-02-19',
+  perspective: 'published',
+  useCdn: true,
+  timeout: 5000,
+  maxRetries: 1,
+  token: process.env.SANITY_READ_TOKEN,
+})
+
+/**
  * Preview client for Draft Mode and Sanity Studio live preview.
  * Queries unpublished drafts in real-time, falling back to published content.
  */

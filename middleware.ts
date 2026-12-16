@@ -13,11 +13,28 @@ import { clerkMiddleware, createRouteMatcher } from '@clerk/nextjs/server'
 
 const isDashboardRoute = createRouteMatcher(['/dashboard(.*)'])
 
+/** Edge-safe constant-time string comparison for the preview secret. */
+function safeEqual(left: string, right: string): boolean {
+  if (!left || !right || left.length !== right.length) return false
+  let diff = 0
+  for (let i = 0; i < left.length; i += 1) {
+    diff |= left.charCodeAt(i) ^ right.charCodeAt(i)
+  }
+  return diff === 0
+}
+
 const clerkHandler = clerkMiddleware((auth, req) => {
   const { pathname } = req.nextUrl
-  const isPreviewParam = req.nextUrl.searchParams.get('preview') === 'true'
-  const isPreviewCookie =
-    req.cookies.get('preview')?.value === 'true' || req.cookies.has('__prerender_bypass')
+  // F10 fix: a bare ?preview=true is no longer authorisation. The preview
+  // bridge requires the shared secret (SANITY_PREVIEW_SECRET).
+  const previewSecret = process.env.SANITY_PREVIEW_SECRET || ''
+  const providedSecret = req.nextUrl.searchParams.get('secret') || ''
+  const hasValidPreviewSecret =
+    previewSecret.length >= 16 && safeEqual(providedSecret, previewSecret)
+  const isPreviewParam =
+    req.nextUrl.searchParams.get('preview') === 'true' && hasValidPreviewSecret
+  // Draft Mode's own __prerender_bypass cookie is the authoritative signal.
+  const isPreviewCookie = req.cookies.has('__prerender_bypass')
   const isPreview = isPreviewParam || isPreviewCookie
 
   const requestHeaders = new Headers(req.headers)
@@ -64,7 +81,7 @@ const clerkHandler = clerkMiddleware((auth, req) => {
     },
   })
 
-  // If preview parameter is present, set partitioned SameSite=None cookie for seamless iframe rendering
+  // Only a valid secret may set the preview cookie (iframe rendering bridge).
   if (isPreviewParam && !req.cookies.has('preview')) {
     response.cookies.set('preview', 'true', {
       path: '/',
@@ -101,7 +118,7 @@ export const config = {
      * - _next/image (image optimization files)
      * - favicon.ico, sitemap.xml, robots.txt (metadata files)
      */
-    '/((?!_next|[^?]*\\.(?:html?|css|js(?!on)|jpe?g|webp|png|gif|svg|ttf|woff2?|ico|csv|docx?|xlsx?|zip|webmanifest)).*)',
+    '/((?!_next|[^?]*\\.(?:html?|css|js(?!on)|jpe?g|webp|png|gif|svg|ttf|woff2?|ico|csv|docx?|xlsx?|zip|pdf|webmanifest)).*)',
     '/(api|trpc)(.*)',
   ],
 }

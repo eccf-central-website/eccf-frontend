@@ -27,6 +27,7 @@ export type DashboardSection =
   | 'announcements'
   | 'meetingMinutes'
   | 'sermons'
+  | 'resources'
   | 'settings'
 
 export type DashboardPermission =
@@ -38,6 +39,11 @@ export type DashboardPermission =
   | 'sermons:manage'
   | 'announcements:manage'
   | 'minutes:view'
+  | 'resources:upload'
+  | 'resources:review'
+  | 'resources:publish'
+  | 'resources:delete'
+  | 'resources:taxonomy'
   | 'minutes:manage'
   | 'workers:import'
   | 'workers:delete'
@@ -150,6 +156,7 @@ export const SECTION_PATHS: Record<DashboardSection, string> = {
   announcements: '/dashboard/announcements',
   meetingMinutes: '/dashboard/minutes',
   sermons: '/dashboard/sermons',
+  resources: '/dashboard/resources',
   settings: '/dashboard/settings',
 }
 
@@ -165,6 +172,9 @@ const SECTION_ACCESS: Record<DashboardSection, readonly WorkerRole[]> = {
   announcements: ['admin', 'team_lead'],
   meetingMinutes: ['admin', 'team_lead', 'finance', 'hall_rep'],
   sermons: ['admin', 'team_lead'],
+  // Base grant is admin-only; the Academic Team and Chaplains pass a predicate
+  // inside canAccessSection (ADR-005).
+  resources: ['admin'],
   settings: ['admin'],
 }
 
@@ -177,6 +187,11 @@ const PERMISSIONS: Record<DashboardPermission, readonly WorkerRole[]> = {
   'sermons:sync': ['admin', 'team_lead'],
   'sermons:manage': ['admin', 'team_lead'],
   'announcements:manage': ['admin', 'team_lead'],
+  'resources:upload': ['admin'],
+  'resources:review': ['admin'],
+  'resources:publish': ['admin'],
+  'resources:delete': ['admin'],
+  'resources:taxonomy': ['admin'],
   'minutes:view': ['admin', 'team_lead', 'finance', 'hall_rep'],
   'minutes:manage': ['admin', 'team_lead'],
   'workers:import': ['admin'],
@@ -375,6 +390,101 @@ export function isMediaLeader(
   )
 }
 
+/**
+ * Shapes accepted by the Academic Vault predicates. `access.positions` comes
+ * from WorkerAccess (lib/dashboard/access.ts); typed structurally here to
+ * avoid a circular import between access.ts and rbac.ts.
+ */
+export interface AcademicSessionLike {
+  role?: WorkerRole | string
+  team?: string | null
+  teams?: string[] | null
+  leadingTeam?: string | null
+  excoPosition?: string | null
+  access?: {
+    isChaplain?: boolean
+    positions?: Array<{
+      kind?: string
+      status?: string
+      rank?: string
+      team?: { key?: string; name?: string } | string
+      teamKey?: string
+      teamName?: string
+      office?: string
+    }>
+    [key: string]: unknown
+  } | null
+}
+
+function positionTeamKeys(p: NonNullable<NonNullable<AcademicSessionLike['access']>['positions']>[number]): {
+  key: string
+  name: string
+} {
+  const teamObj = p.team && typeof p.team === 'object' ? p.team : undefined
+  return {
+    key: String(teamObj?.key || p.teamKey || '').toLowerCase(),
+    name: String(teamObj?.name || p.teamName || (typeof p.team === 'string' ? p.team : '') || '').toLowerCase(),
+  }
+}
+
+/** Approved Academic Team position (lead or assistant) or an academic-leading team_lead. */
+export function isAcademicTeamMember(session?: AcademicSessionLike | null): boolean {
+  if (!session) return false
+  const positions = session.access?.positions ?? []
+  const onAcademicTeam = positions.some((p) => {
+    if (p.status !== 'approved') return false
+    const { key, name } = positionTeamKeys(p)
+    const office = String(p.office || '').toLowerCase()
+    return (
+      key === 'academic' ||
+      key.includes('academic') ||
+      name.includes('academic') ||
+      (p.kind === 'csgb' && office.includes('academic'))
+    )
+  })
+  if (onAcademicTeam) return true
+
+  const leading = String(session.leadingTeam || '').toLowerCase()
+  if (leading.includes('academic')) return true
+  const team = String(session.team || '').toLowerCase()
+  if (team.includes('academic')) return true
+  const teams = session.teams ?? []
+  return teams.some((t) => String(t || '').toLowerCase().includes('academic'))
+}
+
+/** CSGB executives (`admin`) and Chaplains oversee the vault. */
+export function isVaultOverseer(
+  session?: AcademicSessionLike | null
+): boolean {
+  if (!session) return false
+  return session.role === 'admin' || Boolean(session.access?.isChaplain)
+}
+
+/**
+ * Academic Team Lead: an Academic Team member who is not *only* an assistant.
+ * Overseers always qualify. Assistants upload and edit but cannot publish,
+ * delete or manage taxonomy (two-key publishing, SDD §10.1).
+ */
+export function isAcademicTeamLead(
+  session?: AcademicSessionLike | null
+): boolean {
+  if (!session) return false
+  if (isVaultOverseer(session)) return true
+  if (!isAcademicTeamMember(session)) return false
+
+  const approved = (session.access?.positions ?? []).filter((p) => p.status === 'approved')
+  const isAssistantOnly =
+    approved.length > 0 &&
+    approved.every((p) => p.rank === 'assistant') &&
+    !isVaultOverseer(session)
+  return !isAssistantOnly
+}
+
+/** Can the session manage the academic vault section at all? */
+export function canAccessVault(session?: AcademicSessionLike | null): boolean {
+  return isVaultOverseer(session) || isAcademicTeamMember(session)
+}
+
 export function isUsheringTeam(
   session?: {
     team?: string | null
@@ -525,6 +635,9 @@ export function canAccessSection(
   if (section === 'sermons') {
     return isMediaLeader(currentSession)
   }
+  if (section === 'resources') {
+    return canAccessVault(currentSession as unknown as AcademicSessionLike)
+  }
   if (section === 'attendance') {
     return role === 'admin' || role === 'team_lead' || role === 'hall_rep'
   }
@@ -557,6 +670,15 @@ export function hasPermission(
   }
   if ((permission === 'welfare:create' || permission === 'welfare:resolve') && session) {
     return isWelfareTeamMember(session as unknown as LeaderPostContext)
+  }
+  if (permission.startsWith('resources:')) {
+    if (!session) return role === 'admin'
+    const vaultSession = session as unknown as AcademicSessionLike
+    if (permission === 'resources:upload' || permission === 'resources:review') {
+      return canAccessVault(vaultSession)
+    }
+    // publish / delete / taxonomy: overseers and academic team leads only
+    return isVaultOverseer(vaultSession) || isAcademicTeamLead(vaultSession)
   }
   if (permission === 'minutes:manage') {
     return session ? isCSGBMember(session) : role === 'admin'

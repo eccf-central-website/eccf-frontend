@@ -56,6 +56,7 @@ export const DEFAULT_FOOTER_NAV_COLUMNS: FooterNavColumn[] = [
       { label: 'Leadership & Pastors', url: '/about#leadership' },
       { label: 'Operational Teams', url: '/about#teams' },
       { label: 'Sermons', url: '/sermons' },
+      { label: 'Resources', url: '/resources' },
     ],
   },
   {

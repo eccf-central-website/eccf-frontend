@@ -9,8 +9,9 @@
 
 'use client'
 
+import Link from 'next/link'
 import { motion } from 'framer-motion'
-import { Sparkles, Flame, GraduationCap, HeartHandshake, Check } from 'lucide-react'
+import { Sparkles, Flame, GraduationCap, HeartHandshake, Check, ArrowRight } from 'lucide-react'
 
 export interface PillarOverride {
   title?: string
@@ -212,6 +213,16 @@ export default function AboutPillars({
                       </li>
                     ))}
                   </ul>
+
+                  {idx === 1 && (
+                    <Link
+                      href="/resources"
+                      className="mt-5 inline-flex min-h-11 w-fit items-center gap-2 rounded-2xl bg-[#0077cc] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#0066b0] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0077cc]/40 focus-visible:ring-offset-2"
+                    >
+                      Browse past questions
+                      <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    </Link>
+                  )}
                 </div>
               </motion.div>
             )

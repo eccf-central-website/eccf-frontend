@@ -1,0 +1,1064 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>SDD — Academic Resources Vault — SDD</title>
+<style>
+  :root{
+    --brand:#0077cc; --brand-ink:#005fa3; --ink:#1c1917; --muted:#57534e;
+    --line:#e7e5e4; --surface:#fafaf9; --code:#f5f5f4;
+  }
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    margin:0; background:#f0efed; color:var(--ink);
+    font-family:"Segoe UI",-apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;
+    font-size:10.6pt; line-height:1.62;
+  }
+  .page{max-width:210mm;margin:0 auto;background:#fff;padding:20mm 18mm 24mm;
+    box-shadow:0 2px 24px rgba(28,25,23,.10)}
+
+  /* cover */
+  .cover{page-break-after:always;border-top:8px solid var(--brand);padding-top:26mm;min-height:180mm;position:relative}
+  .cover .eyebrow{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:8.5pt;
+    letter-spacing:.16em;text-transform:uppercase;color:var(--brand);font-weight:700;margin:0 0 6mm}
+  .cover h1{font-family:Georgia,"Times New Roman",serif;font-weight:400;font-size:31pt;
+    line-height:1.12;margin:0 0 5mm;letter-spacing:-.015em;border:0;padding:0}
+  .cover h1:before{content:none}
+  .cover .sub{font-size:13pt;color:var(--muted);max-width:120mm;line-height:1.5;margin:0 0 14mm}
+  .cover dl{display:grid;grid-template-columns:38mm 1fr;gap:1.6mm 4mm;font-size:9.2pt;
+    margin:0;padding-top:6mm;border-top:1px solid var(--line)}
+  .cover dt{color:var(--muted)}
+  .cover dd{margin:0;font-weight:600}
+  .cover .foot{position:absolute;bottom:0;left:0;right:0;font-size:8pt;color:var(--muted);
+    border-top:1px solid var(--line);padding-top:3mm;display:flex;justify-content:space-between}
+
+  /* headings */
+  h1,h2,h3,h4,h5,h6{font-family:Georgia,"Times New Roman",serif;font-weight:600;line-height:1.25;color:var(--ink)}
+  .page > h1:first-of-type{display:none}
+  h1{font-size:21pt;margin:0 0 6mm;padding-bottom:3mm;border-bottom:2px solid var(--brand)}
+  h2{font-size:15pt;margin:11mm 0 3.5mm;padding-top:4mm;border-top:1px solid var(--line);page-break-after:avoid}
+  h3{font-size:11.6pt;margin:7mm 0 2.5mm;color:var(--brand-ink);page-break-after:avoid}
+  h4{font-size:10.2pt;margin:5mm 0 2mm;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);page-break-after:avoid}
+
+  p{margin:0 0 3mm;orphans:3;widows:3}
+  strong{font-weight:650}
+  a{color:var(--brand-ink);text-decoration:none;border-bottom:1px solid rgba(0,119,204,.35)}
+  a:hover{border-bottom-color:var(--brand)}
+
+  /* tables */
+  table{width:100%;border-collapse:collapse;margin:3mm 0 5mm;font-size:8.9pt;line-height:1.45}
+  thead{display:table-header-group}
+  tr{page-break-inside:avoid}
+  th{background:#f1f5f9;color:#0f172a;font-weight:650;font-size:8.4pt;text-transform:uppercase;
+    letter-spacing:.04em;border:1px solid #dbe2ea;padding:2mm 2.4mm;vertical-align:bottom}
+  td{border:1px solid var(--line);padding:1.9mm 2.4mm;vertical-align:top}
+  tbody tr:nth-child(even) td{background:#fcfcfb}
+
+  /* code */
+  code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+    font-size:.88em;background:var(--code);border:1px solid #e7e5e4;border-radius:3px;
+    padding:.3mm 1.2mm;color:#0f172a;white-space:nowrap}
+  pre.code{background:#1c1917;color:#e7e5e4;border-radius:5px;padding:4mm 4.5mm;font-size:8.1pt;
+    line-height:1.55;overflow-x:auto;page-break-inside:avoid;margin:3mm 0 5mm}
+  pre.code code{background:none;border:0;padding:0;color:inherit;white-space:pre;font-size:1em}
+
+  blockquote{margin:4mm 0;padding:3.5mm 4.5mm;background:#f8fbff;border-left:3px solid var(--brand);
+    border-radius:0 4px 4px 0;color:#334155;font-size:9.6pt;page-break-inside:avoid}
+  blockquote p{margin:0}
+
+  ul,ol{margin:0 0 3.5mm;padding-left:6mm}
+  li{margin:0 0 1.4mm}
+  li.task{list-style:none;margin-left:-5mm}
+  li.task.done{color:var(--muted)}
+  hr{border:0;border-top:1px solid var(--line);margin:7mm 0}
+
+  /* ---------- figures ---------- */
+  figure.diagram{margin:5mm 0 6mm;padding:5mm;border:1px solid var(--line);border-radius:5px;
+    background:#fdfdfc;page-break-inside:avoid}
+  figure.diagram figcaption{margin-top:3mm;padding-top:2mm;border-top:1px dashed var(--line);
+    font-size:7.6pt;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;text-align:center}
+
+  .arch{display:grid;grid-template-columns:repeat(4,1fr);gap:3mm;align-items:start}
+  .arch-col-h{font-size:7.4pt;font-weight:700;text-transform:uppercase;letter-spacing:.1em;
+    color:var(--brand);margin-bottom:1.5mm;text-align:center}
+  .arch-node{border:1px solid #cfe3f3;background:#fff;border-radius:4px;padding:2mm 2.4mm;margin-bottom:2mm}
+  .arch-node-h{font-size:8pt;font-weight:700;color:#0f172a;margin-bottom:1mm}
+  .arch-node ul{margin:0;padding-left:3.6mm}
+  .arch-node li{font-size:7.2pt;line-height:1.4;color:#475569;margin:0}
+  .flows{display:grid;grid-template-columns:1fr 1fr;gap:1mm 5mm;margin-top:3mm;padding-top:2.5mm;
+    border-top:1px solid var(--line);font-size:7.4pt;color:#475569}
+  .flows b{color:var(--brand)}
+
+  .er{display:grid;grid-template-columns:1fr auto 1fr auto 1fr auto 1.1fr;gap:1.5mm;align-items:center}
+  .er-box{border:1px solid #dbe2ea;background:#fff;border-radius:4px;padding:2mm 2.2mm}
+  .er-box.er-key{border-color:#0077cc;background:#f5faff;box-shadow:0 0 0 2px rgba(0,119,204,.08)}
+  .er-h{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:7.6pt;font-weight:700;
+    color:#0f172a;margin-bottom:1mm}
+  .er-box ul{margin:0;padding-left:3.4mm}
+  .er-box li{font-size:7pt;line-height:1.35;color:#475569;margin:0}
+  .er-arrow{font-size:6.8pt;color:#94a3b8;text-align:center;white-space:nowrap}
+  .er-sub{display:grid;grid-template-columns:1fr auto 1fr 1.4fr;gap:2mm;align-items:center;
+    margin-top:3mm;padding-top:3mm;border-top:1px dashed var(--line)}
+  .er-note{font-size:7.2pt;color:#475569;line-height:1.45}
+
+  .steps{list-style:none;margin:0;padding:0;counter-reset:s}
+  .steps li{display:grid;grid-template-columns:6mm 30mm 40mm 1fr;gap:2mm;align-items:baseline;
+    padding:1.6mm 0;border-bottom:1px solid #f1f5f9;counter-increment:s;font-size:8pt}
+  .steps li:last-child{border-bottom:0}
+  .steps li:before{content:counter(s);font-family:ui-monospace,Menlo,Consolas,monospace;
+    font-size:7pt;font-weight:700;color:#fff;background:var(--brand);border-radius:50%;
+    width:4.4mm;height:4.4mm;display:flex;align-items:center;justify-content:center}
+  .steps .who{font-weight:650;color:#0f172a}
+  .steps .to{color:var(--brand-ink);font-size:7.4pt}
+  .steps .what{color:#475569}
+  .steps li.local:before{background:#94a3b8}
+  .steps-note{margin-top:2.5mm;padding-top:2mm;border-top:1px dashed var(--line);
+    font-size:7.4pt;color:var(--muted);font-style:italic}
+
+  table.gantt{font-size:7.6pt;margin:0}
+  table.gantt td{padding:1.3mm 2mm}
+  table.gantt td.bar{background:#dbeafe;color:#1e3a8a;font-weight:600;text-align:center;
+    border-color:#bfdbfe}
+  table.gantt td:not(:first-child){width:15%}
+
+  @page{size:A4;margin:16mm 15mm 18mm}
+  @media print{
+    body{background:#fff;font-size:10pt}
+    .page{max-width:none;margin:0;padding:0;box-shadow:none}
+    .cover{min-height:0;padding-top:10mm}
+    a{border-bottom:0;color:var(--ink)}
+    pre.code{background:#f8f8f7;color:#111;border:1px solid #e5e5e4}
+    pre.code code{white-space:pre-wrap;word-break:break-word}
+    figure.diagram{background:#fff}
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <section class="cover">
+    <p class="eyebrow">Software Design Document · v1.0</p>
+    <h1>Academic Resources Vault</h1>
+    <p class="sub">A public, high-concurrency past-questions library for ECCF — organised by faculty, department, level and session, with a two-key editorial pipeline.</p>
+    <dl>
+      <dt>System</dt><dd>ECCF Academic Resources Vault</dd>
+      <dt>Repositories</dt><dd>eccf-frontend · eccf-backend</dd>
+      <dt>Stack</dt><dd>Next.js 14.2.35 · Sanity 6.20.0 · Vercel</dd>
+      <dt>Date</dt><dd>9 December 2026</dd>
+      <dt>Status</dt><dd>Proposal for review</dd>
+      <dt>Owner</dt><dd>Academic Team Leader</dd>
+      <dt>Reviewers</dt><dd>CSGB Executive · Fellowship Chaplain · Media Lead</dd>
+      <dt>Target load</dt><dd>5,000 concurrent students</dd>
+    </dl>
+    <div class="foot">
+      <span>Public content · no personal data processed</span>
+      <span>Nothing in this document is implemented</span>
+    </div>
+  </section>
+
+<h1 id="sdd-academic-resources-vault">SDD — Academic Resources Vault</h1>
+<h2 id="document-control">Document control</h2>
+<p><strong>System:</strong> ECCF Academic Resources Vault (past questions, course outlines, handouts) <strong>Status:</strong> Design proposal for review · <strong>Version:</strong> 1.0 · <strong>Date:</strong> 9 December 2026 <strong>Scope:</strong> <code>eccf-frontend</code> (Next.js 14.2.35) · <code>eccf-backend</code> (Sanity Studio 6.20.0) <strong>Owner:</strong> Academic Team Leader · <strong>Maintainers:</strong> Academic Team Leader, Academic Assistant <strong>Reviewers:</strong> CSGB Executive (President / General Secretary), Fellowship Chaplain, Media Team Lead <strong>Classification:</strong> Public content · no personal data processed</p>
+<blockquote>This is a <strong>Software Design Document</strong>, not an implementation. No application code is changed by this document. Every file path below was read during the audit and is cited so the implementer can start without re-discovery.</blockquote>
+<hr/>
+<h2 id="contents">Contents</h2>
+<table><thead><tr><th style="text-align:left">§</th><th style="text-align:left">Section</th><th style="text-align:left">§</th><th style="text-align:left">Section</th></tr></thead><tbody><tr><td style="text-align:left">1</td><td style="text-align:left"><a href="#1-executive-summary">Executive summary</a></td><td style="text-align:left">10</td><td style="text-align:left"><a href="#10-admin-vault-roles-flows-and-bulk-upload">Admin vault: roles, flows, bulk upload</a></td></tr><tr><td style="text-align:left">2</td><td style="text-align:left"><a href="#2-problem-statement-goals-and-success-measures">Problem, goals, success measures</a></td><td style="text-align:left">11</td><td style="text-align:left"><a href="#11-caching-and-the-5000-concurrent-budget">Caching and the 5,000-concurrent budget</a></td></tr><tr><td style="text-align:left">3</td><td style="text-align:left"><a href="#3-as-is-audit-what-blocks-this-today">As-is audit: what blocks this today</a></td><td style="text-align:left">12</td><td style="text-align:left"><a href="#12-security-and-abuse-resistance">Security and abuse resistance</a></td></tr><tr><td style="text-align:left">4</td><td style="text-align:left"><a href="#4-architecture-decisions">Decisions (ADR-001 … ADR-009)</a></td><td style="text-align:left">13</td><td style="text-align:left"><a href="#13-accessibility-seo-and-analytics">Accessibility, SEO, analytics</a></td></tr><tr><td style="text-align:left">5</td><td style="text-align:left"><a href="#5-target-architecture">Target architecture</a></td><td style="text-align:left">14</td><td style="text-align:left"><a href="#14-observability-and-operations">Observability and operations</a></td></tr><tr><td style="text-align:left">6</td><td style="text-align:left"><a href="#6-data-model">Data model</a></td><td style="text-align:left">15</td><td style="text-align:left"><a href="#15-test-and-acceptance-strategy">Test and acceptance strategy</a></td></tr><tr><td style="text-align:left">7</td><td style="text-align:left"><a href="#7-public-information-architecture">Public information architecture</a></td><td style="text-align:left">16</td><td style="text-align:left"><a href="#16-delivery-plan">Delivery plan</a></td></tr><tr><td style="text-align:left">8</td><td style="text-align:left"><a href="#8-public-experience-specification">Public experience specification</a></td><td style="text-align:left">17</td><td style="text-align:left"><a href="#17-risk-register">Risk register</a></td></tr><tr><td style="text-align:left">9</td><td style="text-align:left"><a href="#9-download-and-delivery-path">Download and delivery path</a></td><td style="text-align:left">18</td><td style="text-align:left"><a href="#18-open-decisions-for-sign-off">Open decisions</a></td></tr></tbody></table>
+<hr/>
+<h2 id="1-executive-summary">1. Executive summary</h2>
+<p>The fellowship needs a public library of university past questions, organised by <strong>faculty → department → level → session (year) → course</strong>, reachable from a <code>Resources</code> link at the bottom of the site, and fast enough to survive a whole campus arriving at once — 5,000 students during exam week.</p>
+<p>The instinct that "Sanity storage might not be enough" turns out to be <strong>wrong in a useful way</strong>. Storage is not the constraint: the entire corpus (≈4,000 papers, ~10 GB) uses roughly a tenth of the 100 GB included on the non-profit Growth plan, and Sanity serves file assets from Google's global CDN with content-hashed, immutable URLs cached up to 5 TB per object. A 3 MB PDF pulled by 5,000 students simultaneously is <em>15 GB of bandwidth</em>, not a scalability event. It costs about <strong>$4.50</strong> in overage.</p>
+<p>The real obstacles are three, and none of them is storage:</p>
+<table><thead><tr><th style="text-align:left">#</th><th style="text-align:left">Obstacle</th><th style="text-align:left">Evidence</th><th style="text-align:left">Consequence if ignored</th></tr></thead><tbody><tr><td style="text-align:left"><strong>O1</strong></td><td style="text-align:left">Every public page renders dynamically and queries Sanity on <strong>every request</strong></td><td style="text-align:left"><code>app/(public)/layout.tsx:25-26</code> sets <code>force-dynamic</code> + <code>revalidate = 0</code>; <code>lib/sanity.ts:31</code> sets <code>useCdn: false</code></td><td style="text-align:left">A catalogue page would issue 10,000–40,000 authenticated API calls per exam-week burst. The 250k/month uncached API quota dies in an afternoon, and the site blocks.</td></tr><tr><td style="text-align:left"><strong>O2</strong></td><td style="text-align:left">There is <strong>no file/PDF pipeline anywhere</strong> — uploads are images only, capped at 2 MB</td><td style="text-align:left"><code>app/api/upload-drive/route.ts:7-8</code>; zero <code>type: 'file'</code> fields across 26 schemas</td><td style="text-align:left">"Just add a schema" does not work. The upload leg, the 4.5 MB Vercel body ceiling, PDF sanitisation and the download contract all have to be designed.</td></tr><tr><td style="text-align:left"><strong>O3</strong></td><td style="text-align:left">No <strong>Academic Team Leader</strong> role or <code>resources</code> section exists in RBAC</td><td style="text-align:left"><code>lib/dashboard/rbac.ts:18-30, 50-57</code></td><td style="text-align:left">The dashboard tab cannot be permissioned with the current matrix. Naively granting Studio access instead would expose private finance ledgers, welfare requests and worker PII to a non-CSGB officer.</td></tr></tbody></table>
+<p>The design therefore does three things:</p>
+<ol>
+<li><strong>Materialises the catalogue</strong> — the browse experience is a statically generated, CDN-served surface plus a prebuilt JSON index. Visitors never touch the Sanity Content Lake. Sanity is queried only at build time and when an editor publishes.</li>
+<li><strong>Delivers bytes from <code>cdn.sanity.io</code> directly to the browser</strong> — links are minted at render time, Vercel functions never proxy a PDF, and immutable cache headers do the heavy lifting.</li>
+<li><strong>Extends the existing dashboard</strong> — a new <code>resources</code> section in the RBAC matrix, backed by academic-team predicates and a review queue, reusing the <code>minutes/</code> editor and <code>workers/</code> table patterns verbatim.</li>
+</ol>
+<h3 id="the-one-line-architecture">The one-line architecture</h3>
+<blockquote><strong>Sanity is the filing cabinet and the CDN. Next.js is the catalogue card index. Neither is in the download path.</strong></blockquote>
+<h3 id="what-this-buys">What this buys</h3>
+<table><thead><tr><th style="text-align:left">Metric</th><th style="text-align:left">Target</th><th style="text-align:left">How</th></tr></thead><tbody><tr><td style="text-align:left">Catalogue TTFB (p95, global)</td><td style="text-align:left">≤ 200 ms</td><td style="text-align:left">Static/ISR HTML at Vercel's edge</td></tr><tr><td style="text-align:left">Sanity API calls per student visit</td><td style="text-align:left"><strong>0</strong></td><td style="text-align:left">Prebuilt index + ISR</td></tr><tr><td style="text-align:left">PDF download path</td><td style="text-align:left">Browser → <code>cdn.sanity.io</code></td><td style="text-align:left">Direct link; no function in the path</td></tr><tr><td style="text-align:left">Recoverable capacity</td><td style="text-align:left">5,000+ concurrent downloads</td><td style="text-align:left">Google CDN; bandwidth-metered, not concurrency-metered</td></tr><tr><td style="text-align:left">Publishes reflected on site</td><td style="text-align:left">≤ 60 s</td><td style="text-align:left">Sanity webhook → <code>revalidateTag('resources')</code></td></tr><tr><td style="text-align:left">Marginal cost at 60k downloads/mo</td><td style="text-align:left"><strong>$0</strong></td><td style="text-align:left">Inside included 100 GB</td></tr></tbody></table>
+<hr/>
+<h2 id="2-problem-statement-goals-and-success-measures">2. Problem statement, goals and success measures</h2>
+<h3 id="21-problem-statement">2.1 Problem statement</h3>
+<p>Students currently obtain past questions through ad-hoc WhatsApp forwards, senior colleagues and physical photocopies. There is no canonical, searchable, permanently available source, and no accountable custodian. The Academic Team already promises "study materials" and "past question vaults" in public copy (<code>components/about/AboutPillars.tsx:61</code>, <code>components/about/AboutTeams.tsx:133-139</code>) without any system behind it.</p>
+<h3 id="22-goals">2.2 Goals</h3>
+<table><thead><tr><th style="text-align:left">ID</th><th style="text-align:left">Goal</th><th style="text-align:left">Measure</th></tr></thead><tbody><tr><td style="text-align:left"><strong>G1</strong></td><td style="text-align:left">Any published paper is findable in ≤ 3 interactions from <code>/resources</code></td><td style="text-align:left">Usability test: 9/10 students locate a named course's paper unaided</td></tr><tr><td style="text-align:left"><strong>G2</strong></td><td style="text-align:left">Browse survives 5,000 concurrent users with no degradation</td><td style="text-align:left">Load test at 5× expected peak; p95 TTFB ≤ 300 ms; 0 × 5xx</td></tr><tr><td style="text-align:left"><strong>G3</strong></td><td style="text-align:left">Zero Sanity reads attributable to anonymous visitors</td><td style="text-align:left">Sanity usage dashboard shows API requests flat during a traffic spike</td></tr><tr><td style="text-align:left"><strong>G4</strong></td><td style="text-align:left">The Academic Team can ingest a department's papers in one sitting</td><td style="text-align:left">50-file batch uploaded, tagged and submitted in ≤ 15 minutes</td></tr><tr><td style="text-align:left"><strong>G5</strong></td><td style="text-align:left">Nothing reaches the public catalogue without human approval</td><td style="text-align:left">Review queue gate; audit fields on every published document</td></tr><tr><td style="text-align:left"><strong>G6</strong></td><td style="text-align:left">The vault is accessible and indexable</td><td style="text-align:left">WCAG 2.2 AA; every faculty/department/course page in <code>sitemap.xml</code></td></tr><tr><td style="text-align:left"><strong>G7</strong></td><td style="text-align:left">Marginal cost stays inside the Growth plan for year one</td><td style="text-align:left">≤ 100 GB bandwidth/month, ≤ 25k documents</td></tr></tbody></table>
+<h3 id="23-non-goals-explicitly-out-of-scope">2.3 Non-goals (explicitly out of scope)</h3>
+<ul>
+<li><strong>Student accounts, personalisation, bookmarks, download history.</strong> The vault is anonymous. Adding identity would require a new auth tier and privacy surface for zero retrieval benefit.</li>
+<li><strong>Full-text search inside PDFs (OCR).</strong> Phase 3 candidate; needs a text-extraction pipeline and an external index.</li>
+<li><strong>Uploading by students or external contributors.</strong> Two named custodians only, with CSGB oversight.</li>
+<li><strong>Replacing the Colporteur/Library Team's physical lending.</strong> The vault complements it.</li>
+<li><strong>Timetables, results, GPA calculators, lecture notes per lecturer.</strong> Different domains with different freshness and ownership.</li>
+<li><strong>A migration off Sanity.</strong> Deliberately deferred; §4 ADR-002 documents the trigger that would force it.</li>
+</ul>
+<h3 id="24-constraints-inherited-from-the-existing-system">2.4 Constraints inherited from the existing system</h3>
+<table><thead><tr><th style="text-align:left">Constraint</th><th style="text-align:left">Source</th><th style="text-align:left">Design response</th></tr></thead><tbody><tr><td style="text-align:left">Dataset <code>production</code> is <strong>private</strong>; all reads carry a robot token</td><td style="text-align:left"><code>scripts/manage-dataset.mjs:13,27</code>; <code>lib/sanity.ts:26-35</code></td><td style="text-align:left">Catalogue is read only at build/revalidate, server-side.</td></tr><tr><td style="text-align:left"><code>useCdn: false</code> on all four clients</td><td style="text-align:left"><code>lib/sanity.ts:31,46,66,81</code></td><td style="text-align:left">New fifth client <code>sanityCatalogClient</code> with <code>useCdn: true</code> for published catalogue reads.</td></tr><tr><td style="text-align:left">Public layout forces dynamic rendering</td><td style="text-align:left"><code>app/(public)/layout.tsx:25-26</code></td><td style="text-align:left">Vault gets its own route group with its own layout (ADR-004).</td></tr><tr><td style="text-align:left">Vercel function request body ≤ 4.5 MB</td><td style="text-align:left">Vercel platform limit; Server Action default 1 MB</td><td style="text-align:left">Upload contract caps at 4 MB + compression, with a Worker escape hatch (ADR-006).</td></tr><tr><td style="text-align:left"><code>footerNavColumns</code> is capped at two columns</td><td style="text-align:left"><code>components/layout/Footer.tsx:47-50,90</code>; <code>siteSettings</code> schema</td><td style="text-align:left">Resources joins the <strong>Explore</strong> column as a fifth link, not a third column.</td></tr><tr><td style="text-align:left">Roles are only `admin \</td><td style="text-align:left">team_lead \</td><td style="text-align:left">finance \</td><td style="text-align:left">hall_rep`</td><td style="text-align:left"><code>types/index.ts:22</code></td><td style="text-align:left">Add a section + predicates, <strong>not</strong> a new <code>WorkerRole</code> (ADR-005).</td></tr></tbody></table>
+<hr/>
+<h2 id="3-as-is-audit-what-blocks-this-today">3. As-is audit: what blocks this today</h2>
+<p>Ten findings from the codebase that the design must answer. Each is cited so it can be verified.</p>
+<h3 id="f1-every-public-page-is-dynamic-and-token-queries-sanity-per-request">F1 — Every public page is dynamic and token-queries Sanity per request</h3>
+<pre class="code" data-lang="ts"><code>// app/(public)/layout.tsx:25-26
+export const dynamic = 'force-dynamic'
+export const revalidate = 0</code></pre>
+<p>Route-segment config cascades to every child segment. The layout itself runs two queries per request (<code>SITE_SETTINGS_QUERY</code>, <code>PUBLIC_AI_SEARCH_CONFIG_QUERY</code>, <code>app/(public)/layout.tsx:42-53</code>), and <code>/</code> adds six more (<code>app/(public)/page.tsx:54-76</code>). <code>useCdn: false</code> (<code>lib/sanity.ts:31</code>) means those hit <code>*.api.sanity.io</code> — the <strong>250k/month uncached bucket</strong>, not the 1M CDN bucket.</p>
+<p>At 5,000 concurrent visitors this is 10,000–40,000 API requests in a burst. Sanity's own guidance names this exact anti-pattern as the most common cause of request spikes.</p>
+<h3 id="f2-no-isr-no-data-cache-no-tag-invalidation-anywhere">F2 — No ISR, no data cache, no tag invalidation anywhere</h3>
+<p>Repo-wide: zero <code>revalidateTag</code>, zero <code>unstable_cache</code>, zero <code>fetch(..., { next: { tags } })</code>. The only non-zero <code>revalidate</code> is the web manifest (<code>app/manifest.webmanifest/route.ts:4</code>). There are 143 <code>revalidatePath</code> calls, but with <code>force-dynamic</code> there is no Full Route Cache to invalidate — they mostly clear the client router cache.</p>
+<p><strong>Consequence:</strong> the vault cannot simply inherit the public layout; it would inherit the same pathology.</p>
+<h3 id="f3-no-filepdf-pipeline-exists">F3 — No file/PDF pipeline exists</h3>
+<ul>
+<li>Zero <code>type: 'file'</code> fields across all 26 schemas in <code>eccf-backend/schemaTypes/</code>.</li>
+<li><code>app/api/upload-drive/route.ts</code> accepts images only and rejects anything else.</li>
+<li>No route sets <code>Content-Disposition</code>, supports <code>Range</code>, or streams bytes.</li>
+</ul>
+<h3 id="f4-cdnsanityio-file-assets-are-public-even-on-a-private-dataset">F4 — <code>cdn.sanity.io</code> file assets are public even on a private dataset</h3>
+<p>From Sanity's documentation, confirmed during this review:</p>
+<blockquote><em>"Assets stored in a dataset are public on the asset CDN, even when the dataset is private … Anyone who has the URL can still fetch the file."</em> <em>"Assets are cached indefinitely. The asset URL includes a SHA-1 hash of the asset contents … Responses for all other file types … can be cached up to 5 TB."</em></blockquote>
+<p>This is decisive and <strong>positive</strong>: it means a PDF link works for an anonymous student, with no token, no proxy, and no signed URL. It also means the link is unrevocable and unauthenticated — acceptable for public past questions, unacceptable for anything confidential.</p>
+<h3 id="f5-no-resources-section-and-academic-team-leader-is-not-a-role">F5 — No <code>resources</code> section, and "Academic Team Leader" is not a role</h3>
+<p><code>DashboardSection</code> (<code>lib/dashboard/rbac.ts:18-30</code>) has 12 members; none is resources. <code>WorkerRole</code> (<code>types/index.ts:22</code>) has four members. The only academic hooks in the system are:</p>
+<ul>
+<li>the string <code>'Academic Team'</code> in a fallback list (<code>lib/dashboard/attendance-constants.ts:22</code>),</li>
+<li><code>worker.positions[].rank: 'lead' | 'assistant'</code> (<code>schemaTypes/worker.ts:259-272</code>),</li>
+<li>marketing copy in <code>components/about/AboutTeams.tsx:133</code>.</li>
+</ul>
+<p>The established pattern for team-scoped authority is a <code>teamKey</code> predicate, e.g. <code>isMediaLeader</code> (<code>lib/dashboard/rbac.ts:352-376</code>).</p>
+<h3 id="f6-studio-membership-means-full-dataset-read">F6 — Studio membership means full-dataset read</h3>
+<p><code>sanity.config.ts:19-25</code> strips the publish action for <code>aiSearchSecret</code> only. There is no field-level or document-level ACL, and no roles plugin. Granting the Academic Team Leader a Studio seat would give them read access to <code>financeLedger</code>, <code>welfareRequest</code>, <code>prayerRequest</code>, <code>attendanceLedger</code> and worker PII (encrypted phone/room fields still render in Studio to someone with the encryption config).</p>
+<p><strong>Therefore the management UI must be a dashboard section, not Studio.</strong> The Studio remains for schema-level emergency edits by CSGB.</p>
+<h3 id="f7-upload-ceiling">F7 — Upload ceiling</h3>
+<p>Vercel Functions cap request bodies at <strong>4.5 MB</strong>; Next.js Server Actions default to <strong>1 MB</strong> (<code>experimental.serverActions.bodySizeLimit</code>). Your chosen corpus includes 5 MB files. A naive <code>formData()</code> upload will fail intermittently and silently for the largest, most valuable scans.</p>
+<h3 id="f8-middleware-does-not-exclude-pdf">F8 — Middleware does not exclude <code>.pdf</code></h3>
+<pre class="code" data-lang="ts"><code>// middleware.ts:96-107
+'/((?!_next|[^?]*\\.(?:html?|css|js(?!on)|jpe?g|webp|png|gif|svg|ttf|woff2?|ico|csv|docx?|xlsx?|zip|webmanifest)).*)'</code></pre>
+<p>Any same-origin <code>.pdf</code> would invoke Clerk middleware on every request. The vault avoids this by serving from <code>cdn.sanity.io</code>, but <code>pdf</code> should be added to the exclusion list anyway.</p>
+<h3 id="f9-the-document-taxonomy-is-incomplete">F9 — The document taxonomy is incomplete</h3>
+<p><code>department</code> has <code>faculty</code> as a <strong>plain string</strong>, not a reference (<code>schemaTypes/department.ts:41-47</code>). There is no <code>faculty</code> document, no <code>course</code> document, and <code>level</code> is a hard-coded string enum (<code>schemaTypes/worker.ts:405-420</code>). The seeded list has 36 programmes across 5 faculty strings (<code>scripts/seed-departments.mjs:43-89</code>).</p>
+<p>A vault organised "by faculty" needs that string promoted to a document, or filters will drift the moment someone types "Faculty of Applied Science" instead of "Faculty of Applied Sciences".</p>
+<h3 id="f10-preview-has-no-secret-adjacent-risk">F10 — Preview has no secret (adjacent risk)</h3>
+<p><code>app/api/preview/route.ts:13-21</code> enables Draft Mode with no token check, and <code>middleware.ts:68-75</code> sets a <code>preview</code> cookie from <code>?preview=true</code>. Because <code>(public)/layout.tsx:35-42</code> then selects the <strong>drafts</strong> client, any visitor can force the server to render unpublished content. The vault is public so this is not a vault leak, but the same code path would expose any future gated content. Recommended fix is in §12.3.</p>
+<hr/>
+<h2 id="4-architecture-decisions">4. Architecture decisions</h2>
+<p>Nine decisions, in the ADR format used elsewhere in this repo. Each states the alternatives actually considered.</p>
+<h3 id="adr-001-public-catalogue-is-statically-generated-not-server-rendered">ADR-001 — Public catalogue is statically generated, not server-rendered</h3>
+<ul>
+<li><strong>Context:</strong> O1. 5,000 concurrent users vs a 250k/month uncached API quota.</li>
+<li><strong>Options:</strong></li>
+<li>Keep dynamic rendering, raise Sanity quota — expensive, still slow, still coupled to Sanity uptime.</li>
+<li>ISR with tag invalidation — catalogue regenerates on publish, served from edge.</li>
+<li>Materialise to an external database (Postgres/Redis) — extra vendor, extra sync.</li>
+<li><strong>Decision:</strong> <strong>(2)</strong>, plus a prebuilt JSON search index (§11).</li>
+<li><strong>Consequences:</strong> freshness becomes eventual (≤ 60 s). Requires a webhook and a new route group. No new vendor. Zero anonymous Sanity reads.</li>
+<li><strong>Revisit if:</strong> the catalogue exceeds ~50,000 items, at which point index sharding across <code>generateStaticParams</code> becomes unwieldy.</li>
+</ul>
+<h3 id="adr-002-pdfs-live-in-sanity-file-assets-delivery-is-direct-from-cdnsanityio">ADR-002 — PDFs live in Sanity file assets; delivery is direct from <code>cdn.sanity.io</code></h3>
+<ul>
+<li><strong>Context:</strong> The team is on the non-profit Growth plan and asked, reasonably, whether Sanity storage suffices.</li>
+<li><strong>What the numbers say:</strong></li>
+</ul>
+<table><thead><tr><th style="text-align:left">Resource</th><th style="text-align:right">Growth allowance</th><th style="text-align:right">Corpus (design case)</th><th style="text-align:left">Headroom</th></tr></thead><tbody><tr><td style="text-align:left">Asset storage</td><td style="text-align:right">100 GB</td><td style="text-align:right">~10 GB (4,000 × 2.5 MB)</td><td style="text-align:left">10×</td></tr><tr><td style="text-align:left">Documents</td><td style="text-align:right">25,000</td><td style="text-align:right">~7,000 (3,000 resources + 4,000 file assets)</td><td style="text-align:left">~3.5×</td></tr><tr><td style="text-align:left">Bandwidth</td><td style="text-align:right">100 GB/mo</td><td style="text-align:right">50–140 GB/mo</td><td style="text-align:left">0.7×–1.4×</td></tr><tr><td style="text-align:left">API CDN requests</td><td style="text-align:right">1M/mo</td><td style="text-align:right">~0 (catalogue is static)</td><td style="text-align:left">∞</td></tr><tr><td style="text-align:left">API requests</td><td style="text-align:right">250k/mo</td><td style="text-align:right">~0 (build + webhook only)</td><td style="text-align:left">∞</td></tr></tbody></table>
+<ul>
+<li><strong>Options:</strong></li>
+</ul>
+<p>| Option | Build cost | Marginal cost | Verdict | |---|---|---|---| | <strong>Sanity file assets, direct CDN link</strong> | ~0.5 dev-day | $0 within 100 GB, then $0.30/GB | <strong>Chosen</strong> | | Cloudflare R2 + custom domain | ~2–3 dev-days + new account, new credentials, new upload path | ~$0.02/GB stored, $0 egress | Deferred | | Vercel Blob | ~1 dev-day | $0.15/GB transfer after 10 GB | Rejected — worse than Sanity at this volume | | Proxy through a Next.js route | ~1 dev-day | $0.15/GB Vercel bandwidth + function time | <strong>Rejected outright</strong> — 4.5 MB response cap and pure waste |</p>
+<ul>
+<li><strong>Decision:</strong> <strong>(1) Sanity file assets</strong>, served by direct link. Because the asset CDN caches non-image files up to 5 TB and the URL contains a content hash, it is genuinely immutable and safe to cache in the browser for a year.</li>
+<li><strong>Hard rule that follows:</strong> <em>no PDF byte ever passes through a Vercel function.</em> The download button is an <code>&lt;a href&gt;</code> to <code>cdn.sanity.io</code>. A redirect route is permitted only if a stable short URL is ever needed, and it must 302, never stream.</li>
+<li><strong>Cost model (2.5 MB average, incl. ~8 GB of image/API traffic):</strong></li>
+</ul>
+<p>| Downloads/month | PDF GB | Total GB | Overage | Bill | |---:|---:|---:|---:|---:| | 10,000 | 25 | 33 | 0 | <strong>$0.00</strong> | | 30,000 | 75 | 83 | 0 | <strong>$0.00</strong> | | 60,000 | 150 | 158 | 58 | <strong>$17.40</strong> | | 120,000 | 300 | 308 | 208 | <strong>$62.40</strong> | | 300,000 | 750 | 758 | 658 | <strong>$197.40</strong> | | 1,000,000 | 2,500 | 2,508 | 2,408 | <strong>$722.40</strong> |</p>
+<ul>
+<li>**Migration trigger — migrate to R2 when <em>any</em> of these fires:**</li>
+<li>Bandwidth overage exceeds <strong>$60/month for three consecutive months</strong> (≈120k downloads/mo). R2's zero egress then saves more than the migration costs, with ~4-month payback.</li>
+<li>Per-file access control is ever required (Sanity dataset assets cannot be made private; signed URLs are Media Library-only).</li>
+<li>Document count exceeds <strong>20,000</strong> (80% of quota).</li>
+<li>The corpus exceeds <strong>80 GB</strong>.</li>
+</ul>
+<p>The data model below stores <code>storageProvider</code> and <code>storageKey</code> on each file, so a migration is <code>UPDATE</code> + rebuild, not a redesign.</p>
+<h3 id="adr-003-one-document-per-paper-set-not-per-file">ADR-003 — One document per paper set, not per file</h3>
+<ul>
+<li><strong>Context:</strong> 25k document quota; each <code>sanity.fileAsset</code> is itself a document.</li>
+<li><strong>Decision:</strong> <code>academicResource</code> represents a <strong>course + level + session + type</strong> set (e.g. "CSC 301 · 300 Level · 2023/2024 · Past Questions") and holds a <code>papers[]</code> array of 1–n files (First semester, Second semester, resit, marking scheme).</li>
+<li><strong>Consequence:</strong> 4,000 files collapse to roughly 2,500–3,000 documents, saving ~1,500 doc slots and producing a much better UI (one row per exam sitting, not per file).</li>
+<li><strong>Consequence:</strong> download counts aggregate per set; per-file popularity needs a sub-counter.</li>
+</ul>
+<h3 id="adr-004-the-vault-is-its-own-route-group-outside-public">ADR-004 — The vault is its own route group, outside <code>(public)</code></h3>
+<ul>
+<li><strong>Context:</strong> F1. Inheriting <code>force-dynamic</code> would reproduce the pathology.</li>
+<li><strong>Decision:</strong> <code>app/(vault)/layout.tsx</code> with <code>export const revalidate = 3600</code> and <strong>no</strong> <code>force-dynamic</code>. It renders its own header/footer (reusing <code>components/layout/Navbar.tsx</code> and <code>Footer.tsx</code>) and <strong>does not</strong> mount <code>TheLauncher</code>, <code>AiSearchFloatingModal</code>, <code>NavigationProgressBar</code>, <code>ScrollToTop</code> or <code>InitialPageLoader</code>.</li>
+<li><strong>Consequence:</strong> first-load JS drops from ~546 KB to an estimated ~300 KB by shedding framer-motion and the 400 ms splash — which matters most on the cheap Android devices and congested campus networks that will actually use this.</li>
+<li><strong>Consequence:</strong> the maintenance switch is not inherited. See ADR-009.</li>
+</ul>
+<h3 id="adr-005-authorisation-is-a-section-predicates-not-a-new-role">ADR-005 — Authorisation is a section + predicates, not a new role</h3>
+<ul>
+<li><strong>Context:</strong> F5. <code>WorkerRole</code> is referenced by <code>ROLES</code>, <code>ROLE_LABELS</code>, <code>SECTION_ACCESS</code>, every <code>PERMISSIONS</code> array and the Sanity <code>worker</code> schema. Adding a fifth role means touching four files' invariants plus data.</li>
+<li><strong>Decision:</strong> add <code>'resources'</code> to <code>DashboardSection</code>, keep <code>SECTION_ACCESS.resources = ['admin']</code>, and add explicit branches in <code>canAccessSection</code> / <code>hasPermission</code> driven by two new predicates:</li>
+</ul>
+<p>``<code>ts isAcademicTeamMember(session)   // lead OR assistant, approved academic position isVaultOverseer(session)        // admin | chaplain </code>``</p>
+<p>This mirrors <code>isMediaLeader</code> (<code>lib/dashboard/rbac.ts:352-376</code>) exactly, which is the codebase's proven idiom.</p>
+<ul>
+<li><strong>Consequence:</strong> no schema migration, no <code>WorkerRole</code> churn, no change to session derivation.</li>
+<li><strong>Acceptance detail:</strong> an <em>assistant</em> must be able to log in at all. <code>lib/dashboard/auth.ts:228-230</code> hard-returns <code>null</code> when <code>!access.isExecutive</code>, and <code>deriveAccess</code> excludes assistants from <code>isCSGB</code>. <strong>Verify with a fixture that an approved <code>rank: 'assistant'</code> academic position yields <code>isExecutive: true</code>.</strong> If it does not, that is a pre-existing bug to fix before building, not something the vault should paper over.</li>
+</ul>
+<h3 id="adr-006-uploads-cap-at-4-mb-a-worker-proxy-is-the-documented-escape-hatch">ADR-006 — Uploads cap at 4 MB; a Worker proxy is the documented escape hatch</h3>
+<ul>
+<li><strong>Context:</strong> F7. Vercel cannot accept a 5 MB body, and Sanity offers no presigned/browser upload flow.</li>
+<li><strong>Options:</strong></li>
+</ul>
+<p>| Option | Works? | Cost | Notes | |---|---|---|---| | Browser → Server Action (<code>formData</code>) | ≤ 4.5 MB only | 0 | Default 1 MB must be raised; hard platform ceiling | | Browser → route handler (streamed) | ≤ 4.5 MB only | 0 | Same ceiling | | Client-side chunking → route → temp store → concat | Yes | +1 vendor | Complex, two-phase, fragile | | <strong>Cloudflare Worker upload proxy</strong> holding the write token | Yes, ≤ 100 MB | ~1.5 dev-days, $0 tier | Isolates the token, streams to Sanity, sets the ceiling | | Sanity "upload from URL" (<code>/assets/files/.../from-url</code>, 50 MiB) | Yes | needs a temp public URL | Reintroduces a second storage vendor |</p>
+<ul>
+<li><strong>Decision:</strong> <strong>Phase 1 accepts ≤ 4 MB per file</strong> and shows an explicit, actionable error above that ("This file is 5.2 MB. Compress it below 4 MB, or ask the Academic Lead to upload it from Studio."). A client-side Ghostscript-WASM compression attempt runs first and succeeds on most scanned papers.</li>
+<li><strong>Decision:</strong> <strong>Phase 2 (optional) adds the Worker proxy</strong> if more than 5% of real uploads are rejected. The interface is designed for it now: <code>lib/resources/upload-client.ts</code> chooses a transport by <code>file.size</code>, so swapping the transport is a one-function change.</li>
+<li><strong>Rejected:</strong> chunking. It needs durable intermediate storage, which means a new vendor anyway, with worse failure modes.</li>
+</ul>
+<h3 id="adr-007-downloads-are-permanent-public-links">ADR-007 — Downloads are permanent public links</h3>
+<ul>
+<li><strong>Context:</strong> F4 + the "freely retrieved" requirement.</li>
+<li><strong>Decision:</strong> the download control is <code>&lt;a href="https://cdn.sanity.io/files/{project}/{dataset}/{hash}.pdf" download&gt;</code>. No auth, no expiry, no signed URL, no download route.</li>
+<li><strong>Consequences:</strong> links are shareable in WhatsApp — desirable. Links are also unrevocable; removing a paper from the catalogue requires deleting the asset (Sanity blocks deletion while referenced, so unpublish first). Bookmarks keep working after unpublish until the CDN cache expires — acceptable and documented.</li>
+<li><strong>Mitigation:</strong> <code>rel="noopener noreferrer"</code> and a <code>Referrer-Policy: strict-origin-when-cross-origin</code> on the vault layout limits referrer leakage. <code>?dl=&lt;readable-filename&gt;.pdf</code> is appended so the saved file is named <code>CSC301_2023-2024_First-Semester.pdf</code> instead of a hash.</li>
+</ul>
+<h3 id="adr-008-search-is-a-prebuilt-json-index-not-a-live-query">ADR-008 — Search is a prebuilt JSON index, not a live query</h3>
+<ul>
+<li><strong>Context:</strong> "Speedy retrieval", 5,000 concurrent, and the repo's only precedent is client-side filtering of a fully-fetched array (<code>components/sermons/SermonsFeed.tsx:247-262</code>).</li>
+<li><strong>Decision:</strong> build a compact index at revalidation time and serve it as an immutable, edge-cached JSON endpoint, sharded per faculty.</li>
+<li><strong>Size math:</strong> 3,000 resources × ~180 bytes = ~540 KB raw, ~85 KB gzipped total; per-faculty shard ~20–30 KB. A manifest (~2 KB) lists shards and counts.</li>
+<li><strong>Rejected:</strong> Algolia/Typesense/Meilisearch — a new vendor, a sync pipeline and a monthly bill for a corpus that fits in a phone's L2 cache. Revisit above ~50,000 items or when PDF full-text search becomes a requirement.</li>
+</ul>
+<h3 id="adr-009-the-vault-is-always-available-even-during-maintenance-windows">ADR-009 — The vault is always available, even during maintenance windows</h3>
+<ul>
+<li><strong>Context:</strong> <code>(public)/layout.tsx</code> evaluates a content-managed maintenance switch per request via the <code>x-pathname</code> header set in <code>middleware.ts:26</code>. That is incompatible with static rendering.</li>
+<li><strong>Decision:</strong> <code>/resources</code> is <strong>not</strong> subject to the maintenance switch, and is excluded from <code>siteSettings.maintenancePages[]</code> by documentation and a Studio field description.</li>
+<li><strong>Rationale:</strong> past questions are needed <em>during</em> exams; taking them down when a Sunday service page is being fixed is the wrong failure mode. The vault is read-only public content with no forms and no PII.</li>
+<li><strong>Fallback if the team disagrees:</strong> store a <code>vaultMaintenance</code> boolean in <code>siteSettings</code> and revalidate a <code>/api/site-flags</code> JSON every 60 s; the vault layout reads it with <code>unstable_cache</code>. Cost: one extra indirection and up to 60 s of stale flag. Documented but not built in Phase 1.</li>
+</ul>
+<hr/>
+<h2 id="5-target-architecture">5. Target architecture</h2>
+<h3 id="51-container-view">5.1 Container view</h3>
+<figure class="diagram">
+    <div class="arch">
+      <div class="arch-col">
+        <div class="arch-col-h">Student browser</div>
+        <div class="arch-node"><div class="arch-node-h">Public surface</div><ul><li>/resources — static HTML</li><li>Index JSON — sharded</li><li>PDF download</li></ul></div>
+      </div>
+      <div class="arch-col">
+        <div class="arch-col-h">Vercel edge network</div>
+        <div class="arch-node"><div class="arch-node-h">Cache</div><ul><li>ISR HTML · s-maxage + SWR</li><li>/api/resources/index · edge-cached</li></ul></div>
+      </div>
+      <div class="arch-col">
+        <div class="arch-col-h">Next.js server</div>
+        <div class="arch-node"><div class="arch-node-h">Build · revalidate</div><ul><li>RSC catalogue query</li><li>/api/webhooks/sanity</li></ul></div>
+        <div class="arch-node"><div class="arch-node-h">Dashboard</div><ul><li>Server Actions</li><li>Upload route (≤ 4 MB)</li></ul></div>
+      </div>
+      <div class="arch-col">
+        <div class="arch-col-h">Sanity</div>
+        <div class="arch-node"><div class="arch-node-h">Content Lake</div><ul><li>academicResource</li><li>faculty · department · course</li></ul></div>
+        <div class="arch-node"><div class="arch-node-h">Asset CDN</div><ul><li>cdn.sanity.io/files/…</li><li>immutable · ≤ 5 TB cached</li></ul></div>
+      </div>
+    </div>
+    <div class="flows">
+      <span><b>→</b> student → edge: static HTML, zero functions</span>
+      <span><b>→</b> student → Sanity CDN: PDF bytes, direct</span>
+      <span><b>⇢</b> edge → Next: cache fill on revalidate only</span>
+      <span><b>⇢</b> Next → Content Lake: GROQ on publish</span>
+    </div>
+    <figcaption>Figure 1 — Container view. Vercel never touches a PDF byte.</figcaption>
+  </figure>
+<h3 id="52-request-paths">5.2 Request paths</h3>
+<table><thead><tr><th style="text-align:left">Path</th><th style="text-align:left">Frequency</th><th style="text-align:left">Sanity touched?</th><th style="text-align:left">Vercel function?</th></tr></thead><tbody><tr><td style="text-align:left">Student opens <code>/resources</code></td><td style="text-align:left">Every visit</td><td style="text-align:left"><strong>No</strong> — ISR HTML</td><td style="text-align:left">No</td></tr><tr><td style="text-align:left">Student types in search</td><td style="text-align:left">Per keystroke</td><td style="text-align:left">No — local index</td><td style="text-align:left">No</td></tr><tr><td style="text-align:left">Student downloads a paper</td><td style="text-align:left">Per download</td><td style="text-align:left">No — CDN only</td><td style="text-align:left">No</td></tr><tr><td style="text-align:left">Editor publishes a resource</td><td style="text-align:left">Per publish</td><td style="text-align:left">Yes — 1 write</td><td style="text-align:left">Yes — webhook</td></tr><tr><td style="text-align:left">Catalogue revalidation</td><td style="text-align:left">≤ 24×/day</td><td style="text-align:left">Yes — 1 query</td><td style="text-align:left">Yes</td></tr><tr><td style="text-align:left">Assistant uploads 30 files</td><td style="text-align:left">Per batch</td><td style="text-align:left">30 asset writes + 30 doc writes</td><td style="text-align:left">Yes — 30 short requests</td></tr></tbody></table>
+<p>This is the whole performance argument: <strong>the number of Sanity-dependent requests now scales with the number of publishes, not the number of students.</strong></p>
+<h3 id="53-deployment-view">5.3 Deployment view</h3>
+<p>No new infrastructure in Phase 1. Everything runs on the existing Vercel project (<code>prj_u2HDt3C1T1IvuUaxVpNyQdygh2Ak</code>) against the existing Sanity project (<code>ynnot4j0</code>). Phase 2 optionally adds one Cloudflare Worker for large uploads and, only if ADR-002's trigger fires, an R2 bucket.</p>
+<h3 id="54-new-and-changed-files">5.4 New and changed files</h3>
+<p>Legend: <strong>N</strong> new · <strong>M</strong> modified · <strong>A</strong> amended schema.</p>
+<pre class="code" data-lang=""><code>eccf-backend/
+  schemaTypes/faculty.ts                       N   faculty document
+  schemaTypes/course.ts                        N   course document
+  schemaTypes/academicResource.ts              N   past-question set
+  schemaTypes/resourceUploadBatch.ts           N   bulk-upload audit
+  schemaTypes/department.ts                    M   add facultyRef
+  schemaTypes/index.ts                         M   register 4 types
+  structure.ts                                 M   add vault group + preview
+
+eccf-frontend/
+  app/(vault)/layout.tsx                       N   static shell, revalidate 3600
+  app/(vault)/resources/page.tsx               N   hub + search
+  app/(vault)/resources/[faculty]/page.tsx     N   faculty
+  app/(vault)/resources/[faculty]/[department]/page.tsx    N   department
+  app/(vault)/resources/[faculty]/[department]/[course]/page.tsx  N   course
+  app/(vault)/resources/loading.tsx            N
+  app/(vault)/resources/not-found.tsx          N
+  app/api/resources/index/route.ts             N   prebuilt JSON index
+  app/api/resources/upload/route.ts            N   ≤4MB upload leg
+  app/api/resources/track/route.ts             N   optional download beacon
+  app/api/webhooks/sanity/route.ts             N   revalidateTag
+  app/api/webhooks/sanity/route.ts             M   (or extend existing webhook)
+  app/(dashboard)/dashboard/resources/page.tsx N
+  app/(dashboard)/dashboard/resources/loading.tsx N
+  app/actions/resource-actions.ts              N   CRUD + review
+  app/actions/resource-bulk-actions.ts         N   batch create
+  lib/resources/queries.ts                     N   GROQ
+  lib/resources/types.ts                       N   domain types
+  lib/resources/index-builder.ts               N   index projection
+  lib/resources/upload-client.ts               N   transport chooser
+  lib/resources/slug.ts                        N   course/session normalisers
+  lib/sanity.ts                                M   add sanityCatalogClient
+  lib/dashboard/rbac.ts                        M   section + permissions + predicates
+  lib/dashboard/queries.ts                     M   dashboard list queries
+  components/dashboard/shell/nav-items.ts      M   nav entry + group
+  components/layout/Navbar.tsx                 M   add Resources link
+  components/layout/Footer.tsx                 M   add to Explore column
+  components/layout/TheLauncher.tsx            M   add to both link lists
+  components/resources/*                       N   feed, filters, cards, download
+  components/dashboard/resources/*             N   table, wizard, review queue
+  app/(public)/layout.tsx                      M   exclude vault paths (if shared)
+  middleware.ts                                M   add pdf to exclusion
+  next.config.mjs                              M   vault headers
+  app/sitemap.ts                               N   sitemap
+  vercel.json                                  M   optional cron for counters</code></pre>
+<hr/>
+<h2 id="6-data-model">6. Data model</h2>
+<h3 id="61-entity-relationship">6.1 Entity relationship</h3>
+<figure class="diagram">
+    <div class="er">
+      <div class="er-box"><div class="er-h">faculty</div><ul><li>name</li><li>slug</li><li>order</li><li>isActive</li></ul></div>
+      <div class="er-arrow">1 ─── n</div>
+      <div class="er-box"><div class="er-h">department</div><ul><li>name · slug</li><li>code</li><li>facultyRef</li><li>faculty <em>(legacy)</em></li></ul></div>
+      <div class="er-arrow">1 ─── n</div>
+      <div class="er-box"><div class="er-h">course</div><ul><li>code</li><li>title · slug</li><li>level</li><li>department</li></ul></div>
+      <div class="er-arrow">1 ─── n</div>
+      <div class="er-box er-key"><div class="er-h">academicResource</div><ul><li>session · semester</li><li>resourceType</li><li>papers[]</li><li>status</li></ul></div>
+    </div>
+    <div class="er-sub">
+      <div class="er-box"><div class="er-h">worker</div><ul><li>uploadedBy</li><li>reviewedBy</li></ul></div>
+      <div class="er-arrow">audit trail</div>
+      <div class="er-box"><div class="er-h">sanity.fileAsset</div><ul><li>papers[].file</li><li>sha256 · bytes</li><li>storageProvider</li></ul></div>
+      <div class="er-note">Denormalised <code>faculty</code> / <code>department</code> / <code>level</code> on the resource keep the catalogue a single, join-free query.</div>
+    </div>
+    <figcaption>Figure 2 — Entity relationships. One resource = one course + level + session + type.</figcaption>
+  </figure>
+<h3 id="62-faculty-new">6.2 <code>faculty</code> (new)</h3>
+<p>Promotes the string in <code>department.faculty</code> to a document so the public URL hierarchy is stable.</p>
+<table><thead><tr><th style="text-align:left">Field</th><th style="text-align:left">Type</th><th style="text-align:left">Rules</th><th style="text-align:left">Notes</th></tr></thead><tbody><tr><td style="text-align:left"><code>name</code></td><td style="text-align:left">string</td><td style="text-align:left">required, 3–120</td><td style="text-align:left">"Faculty of Applied Sciences"</td></tr><tr><td style="text-align:left"><code>slug</code></td><td style="text-align:left">slug</td><td style="text-align:left">required, source <code>name</code>, ≤ 96</td><td style="text-align:left"><code>applied-sciences</code> → URL</td></tr><tr><td style="text-align:left"><code>shortName</code></td><td style="text-align:left">string</td><td style="text-align:left">optional</td><td style="text-align:left">"Applied Sciences"</td></tr><tr><td style="text-align:left"><code>order</code></td><td style="text-align:left">number</td><td style="text-align:left">default 1</td><td style="text-align:left">matches <code>department.order</code> idiom</td></tr><tr><td style="text-align:left"><code>description</code></td><td style="text-align:left">text</td><td style="text-align:left">rows 3</td><td style="text-align:left">shown on the faculty page</td></tr><tr><td style="text-align:left"><code>isActive</code></td><td style="text-align:left">boolean</td><td style="text-align:left">default true</td><td style="text-align:left">hides from public nav</td></tr></tbody></table>
+<p><strong>Seed — 5 documents</strong> matching the existing strings exactly (<code>scripts/seed-departments.mjs:43-89</code>):</p>
+<table><thead><tr><th style="text-align:left">Slug</th><th style="text-align:left">Name</th></tr></thead><tbody><tr><td style="text-align:left"><code>clinical-sciences</code></td><td style="text-align:left">Faculty of Clinical Sciences</td></tr><tr><td style="text-align:left"><code>basic-medical-sciences</code></td><td style="text-align:left">Faculty of Basic Medical Sciences</td></tr><tr><td style="text-align:left"><code>applied-sciences</code></td><td style="text-align:left">Faculty of Applied Sciences</td></tr><tr><td style="text-align:left"><code>engineering</code></td><td style="text-align:left">Faculty of Engineering</td></tr><tr><td style="text-align:left"><code>arts-management-social-sciences</code></td><td style="text-align:left">Faculty of Arts, Management and Social Sciences</td></tr><tr><td style="text-align:left"><code>law</code></td><td style="text-align:left">Faculty of Law</td></tr></tbody></table>
+<p>Document IDs: <code>faculty-&lt;slug&gt;</code>, following the <code>department-&lt;slug&gt;</code> convention already used by the seed script.</p>
+<h3 id="63-department-amended">6.3 <code>department</code> (amended)</h3>
+<p>Existing fields (<code>schemaTypes/department.ts</code>) are untouched. One field is added:</p>
+<table><thead><tr><th style="text-align:left">Field</th><th style="text-align:left">Type</th><th style="text-align:left">Rules</th><th style="text-align:left">Notes</th></tr></thead><tbody><tr><td style="text-align:left"><code>facultyRef</code></td><td style="text-align:left">reference → <code>faculty</code></td><td style="text-align:left">optional in schema, <strong>required by migration</strong></td><td style="text-align:left"><code>faculty</code> string is retained as a fallback mirror (<code>coalesce(facultyRef-&gt;name, faculty)</code> idiom used throughout the repo)</td></tr></tbody></table>
+<p>Migration script (one-off, <code>scripts/migrate-faculty.mjs</code>, run with the write token):</p>
+<ol>
+<li>Create the six <code>faculty-&lt;slug&gt;</code> documents.</li>
+<li>For each of the 36 departments, <code>setIfMissing</code> <code>facultyRef</code> by matching the existing <code>faculty</code> string.</li>
+<li>Report any department whose string matches nothing — abort rather than guess.</li>
+</ol>
+<h3 id="64-course-new">6.4 <code>course</code> (new)</h3>
+<table><thead><tr><th style="text-align:left">Field</th><th style="text-align:left">Type</th><th style="text-align:left">Rules</th><th style="text-align:left">Notes</th></tr></thead><tbody><tr><td style="text-align:left"><code>code</code></td><td style="text-align:left">string</td><td style="text-align:left">required, uppercase, 3–12</td><td style="text-align:left">"CSC 301" — stored <strong>with</strong> the space, normalised on write</td></tr><tr><td style="text-align:left"><code>title</code></td><td style="text-align:left">string</td><td style="text-align:left">required, 3–160</td><td style="text-align:left">"Data Structures and Algorithms"</td></tr><tr><td style="text-align:left"><code>slug</code></td><td style="text-align:left">slug</td><td style="text-align:left">required</td><td style="text-align:left"><code>csc-301</code></td></tr><tr><td style="text-align:left"><code>department</code></td><td style="text-align:left">reference → <code>department</code></td><td style="text-align:left">required</td><td style="text-align:left"></td></tr><tr><td style="text-align:left"><code>level</code></td><td style="text-align:left">string</td><td style="text-align:left">required, list <code>100…600</code></td><td style="text-align:left">reuses <code>ACADEMIC_LEVELS</code> values</td></tr><tr><td style="text-align:left"><code>units</code></td><td style="text-align:left">number</td><td style="text-align:left">optional, 1–12</td><td style="text-align:left">nice for the card</td></tr><tr><td style="text-align:left"><code>isActive</code></td><td style="text-align:left">boolean</td><td style="text-align:left">default true</td><td style="text-align:left"></td></tr></tbody></table>
+<p><strong>Uniqueness by construction:</strong> document ID is <code>course-&lt;deptSlug&gt;-&lt;codeSlug&gt;</code>. Sanity will reject a duplicate <code>_id</code> on <code>createOrReplace</code>, so two departments can both have "MTH 101" without colliding, and the same department cannot have two.</p>
+<p><strong>Normalisation rule</strong> (<code>lib/resources/slug.ts</code>): <code>"CSC301"</code>, <code>"csc 301"</code>, <code>"CSC-301"</code> all normalise to code <code>CSC 301</code> and slug <code>csc-301</code>. This is essential — students type all three.</p>
+<h3 id="65-academicresource-new-the-core-document">6.5 <code>academicResource</code> (new) — the core document</h3>
+<table><thead><tr><th style="text-align:left">Field</th><th style="text-align:left">Type</th><th style="text-align:left">Rules</th><th style="text-align:left">Notes</th></tr></thead><tbody><tr><td style="text-align:left"><code>title</code></td><td style="text-align:left">string</td><td style="text-align:left">required, 3–200</td><td style="text-align:left">Auto-composed: <code>"CSC 301 Past Questions — 2023/2024"</code>, editable</td></tr><tr><td style="text-align:left"><code>course</code></td><td style="text-align:left">reference → <code>course</code></td><td style="text-align:left">required</td><td style="text-align:left"></td></tr><tr><td style="text-align:left"><code>department</code></td><td style="text-align:left">reference → <code>department</code></td><td style="text-align:left">required</td><td style="text-align:left"><strong>denormalised</strong> for single-query filtering</td></tr><tr><td style="text-align:left"><code>faculty</code></td><td style="text-align:left">reference → <code>faculty</code></td><td style="text-align:left">required</td><td style="text-align:left"><strong>denormalised</strong></td></tr><tr><td style="text-align:left"><code>level</code></td><td style="text-align:left">string</td><td style="text-align:left">required, list <code>100…600</code></td><td style="text-align:left">denormalised from course, overridable</td></tr><tr><td style="text-align:left"><code>session</code></td><td style="text-align:left">string</td><td style="text-align:left">required, <code>/^\d{4}\/\d{4}$/</code></td><td style="text-align:left"><code>"2023/2024"</code></td></tr><tr><td style="text-align:left"><code>semester</code></td><td style="text-align:left">string</td><td style="text-align:left">required, list <code>First</code> <code>Second</code> <code>Both</code></td><td style="text-align:left"></td></tr><tr><td style="text-align:left"><code>resourceType</code></td><td style="text-align:left">string</td><td style="text-align:left">required, list: <code>Past Question</code> <code>Marking Scheme</code> <code>Course Outline</code> <code>Handout</code> <code>Textbook</code> <code>Other</code></td><td style="text-align:left"></td></tr><tr><td style="text-align:left"><code>papers</code></td><td style="text-align:left">array of object</td><td style="text-align:left">required, min 1</td><td style="text-align:left">see below</td></tr><tr><td style="text-align:left"><code>description</code></td><td style="text-align:left">text</td><td style="text-align:left">rows 3, ≤ 600</td><td style="text-align:left">optional context</td></tr><tr><td style="text-align:left"><code>tags</code></td><td style="text-align:left">array of string</td><td style="text-align:left">≤ 8</td><td style="text-align:left">free-form, e.g. <code>"GST"</code>, <code>"carry-over"</code></td></tr><tr><td style="text-align:left"><code>status</code></td><td style="text-align:left">string</td><td style="text-align:left">required, list <code>draft</code> <code>pending_review</code> <code>published</code> <code>archived</code></td><td style="text-align:left">default <code>draft</code></td></tr><tr><td style="text-align:left"><code>publishedAt</code></td><td style="text-align:left">datetime</td><td style="text-align:left">read-only (action-written)</td><td style="text-align:left"></td></tr><tr><td style="text-align:left"><code>uploadedBy</code></td><td style="text-align:left">reference → <code>worker</code></td><td style="text-align:left">optional</td><td style="text-align:left">audit</td></tr><tr><td style="text-align:left"><code>uploadedByName</code></td><td style="text-align:left">string</td><td style="text-align:left">action-written</td><td style="text-align:left">denormalised for display</td></tr><tr><td style="text-align:left"><code>reviewedBy</code> / <code>reviewedByName</code> / <code>reviewedAt</code></td><td style="text-align:left">reference / string / datetime</td><td style="text-align:left">action-written</td><td style="text-align:left">approval trail</td></tr><tr><td style="text-align:left"><code>reviewNotes</code></td><td style="text-align:left">text</td><td style="text-align:left">≤ 400</td><td style="text-align:left">rejection reason</td></tr><tr><td style="text-align:left"><code>downloadCount</code></td><td style="text-align:left">number</td><td style="text-align:left">default 0, <strong>cron-written only</strong></td><td style="text-align:left">see §11.6</td></tr><tr><td style="text-align:left"><code>lastDownloadedAt</code></td><td style="text-align:left">datetime</td><td style="text-align:left">cron-written</td><td style="text-align:left"></td></tr><tr><td style="text-align:left"><code>sortKey</code></td><td style="text-align:left">string</td><td style="text-align:left">computed</td><td style="text-align:left">`"2023/2024</td><td style="text-align:left">CSC 301"` for stable ordering</td></tr><tr><td style="text-align:left"><code>isActive</code></td><td style="text-align:left">boolean</td><td style="text-align:left">default true</td><td style="text-align:left">soft delete</td></tr></tbody></table>
+<p><strong><code>papers[]</code> member:</strong></p>
+<table><thead><tr><th style="text-align:left">Field</th><th style="text-align:left">Type</th><th style="text-align:left">Rules</th></tr></thead><tbody><tr><td style="text-align:left"><code>label</code></td><td style="text-align:left">string</td><td style="text-align:left">required — "First Semester Exam", "Marking Scheme"</td></tr><tr><td style="text-align:left"><code>file</code></td><td style="text-align:left">file, <code>accept: 'application/pdf'</code></td><td style="text-align:left">required</td></tr><tr><td style="text-align:left"><code>pageCount</code></td><td style="text-align:left">number</td><td style="text-align:left">optional, filled on upload</td></tr><tr><td style="text-align:left"><code>bytes</code></td><td style="text-align:left">number</td><td style="text-align:left">optional, from asset metadata</td></tr><tr><td style="text-align:left"><code>sha256</code></td><td style="text-align:left">string</td><td style="text-align:left">optional, for duplicate detection</td></tr><tr><td style="text-align:left"><code>storageProvider</code></td><td style="text-align:left">string</td><td style="text-align:left"><code>'sanity'</code> (default) — the R2 migration seam</td></tr><tr><td style="text-align:left"><code>storageKey</code></td><td style="text-align:left">string</td><td style="text-align:left">asset ID; for R2 this becomes the object key</td></tr></tbody></table>
+<p><strong>Lifecycle:</strong></p>
+<pre class="code" data-lang=""><code>draft ──submit──► pending_review ──approve──► published ──unpublish──► draft
+   ▲                    │                                            │
+   └────reject──────────┘                                            │
+                        └──────────────archive──────────────────────┘</code></pre>
+<p>Only <code>published</code> documents are ever visible to the public GROQ. <code>archived</code> is hidden but recoverable — the soft-delete convention already used by <code>meetingMinute.archived</code> and <code>worker.status: 'archived'</code>.</p>
+<h3 id="66-resourceuploadbatch-new">6.6 <code>resourceUploadBatch</code> (new)</h3>
+<p>Audit record for a bulk ingestion session. Mirrors the <code>workerOffboardingAudit</code> pattern (<code>app/actions/worker-actions.ts:757-829</code>).</p>
+<table><thead><tr><th style="text-align:left">Field</th><th style="text-align:left">Type</th><th style="text-align:left">Notes</th></tr></thead><tbody><tr><td style="text-align:left"><code>label</code></td><td style="text-align:left">string</td><td style="text-align:left">"CSC 300L — 2023/2024 intake"</td></tr><tr><td style="text-align:left"><code>uploadedBy</code> / <code>uploadedByName</code></td><td style="text-align:left">reference / string</td><td style="text-align:left"></td></tr><tr><td style="text-align:left"><code>fileCount</code> / <code>successCount</code> / <code>failureCount</code></td><td style="text-align:left">number</td><td style="text-align:left"></td></tr><tr><td style="text-align:left"><code>department</code> / <code>level</code> / <code>session</code></td><td style="text-align:left">references + strings</td><td style="text-align:left">batch defaults</td></tr><tr><td style="text-align:left"><code>failures</code></td><td style="text-align:left">array <code>{ filename, reason }</code></td><td style="text-align:left">actionable review</td></tr><tr><td style="text-align:left"><code>createdAt</code></td><td style="text-align:left">datetime</td><td style="text-align:left"></td></tr></tbody></table>
+<p>TTL: no automatic deletion (25k doc budget allows ~200 batches). Prune manually after two years.</p>
+<h3 id="67-indexes-and-orderings">6.7 Indexes and orderings</h3>
+<p>Sanity manages query indexes; these orderings are for Studio ergonomics only.</p>
+<table><thead><tr><th style="text-align:left">Type</th><th style="text-align:left">Ordering</th><th style="text-align:left">Field / direction</th></tr></thead><tbody><tr><td style="text-align:left"><code>academicResource</code></td><td style="text-align:left"><code>newestFirst</code></td><td style="text-align:left"><code>session</code> desc, <code>course.code</code> asc</td></tr><tr><td style="text-align:left"><code>academicResource</code></td><td style="text-align:left"><code>reviewQueue</code></td><td style="text-align:left"><code>status</code> asc, <code>_createdAt</code> asc</td></tr><tr><td style="text-align:left"><code>course</code></td><td style="text-align:left"><code>byCode</code></td><td style="text-align:left"><code>code</code> asc</td></tr><tr><td style="text-align:left"><code>faculty</code></td><td style="text-align:left"><code>byOrder</code></td><td style="text-align:left"><code>order</code> asc</td></tr></tbody></table>
+<p><strong>Document budget projection:</strong></p>
+<table><thead><tr><th style="text-align:left">Type</th><th style="text-align:right">Count</th><th style="text-align:left">Notes</th></tr></thead><tbody><tr><td style="text-align:left"><code>faculty</code></td><td style="text-align:right">6</td><td style="text-align:left">fixed</td></tr><tr><td style="text-align:left"><code>department</code></td><td style="text-align:right">36</td><td style="text-align:left">existing</td></tr><tr><td style="text-align:left"><code>course</code></td><td style="text-align:right">~800</td><td style="text-align:left">36 depts × ~22 courses at 6 levels</td></tr><tr><td style="text-align:left"><code>academicResource</code></td><td style="text-align:right">~3,000</td><td style="text-align:left">design case</td></tr><tr><td style="text-align:left"><code>sanity.fileAsset</code></td><td style="text-align:right">~4,000</td><td style="text-align:left">one per PDF</td></tr><tr><td style="text-align:left"><code>resourceUploadBatch</code></td><td style="text-align:right">~150</td><td style="text-align:left"></td></tr><tr><td style="text-align:left"><strong>Vault subtotal</strong></td><td style="text-align:right"><strong>~8,000</strong></td><td style="text-align:left"></td></tr><tr><td style="text-align:left">Existing content (est.)</td><td style="text-align:right">~3,000–6,000</td><td style="text-align:left">must be confirmed in Manage → Usage</td></tr><tr><td style="text-align:left"><strong>Total</strong></td><td style="text-align:right"><strong>~11,000–14,000</strong></td><td style="text-align:left">of 25,000 → <strong>44–56% used</strong></td></tr></tbody></table>
+<p>This is the single number to watch. If existing content is larger than estimated, the Increased-quota add-on ($299/mo) is the wrong answer; the right answer is to merge per-file documents (ADR-003 already does this) or to prune <code>aiSearchCache</code>.</p>
+<hr/>
+<h2 id="7-public-information-architecture">7. Public information architecture</h2>
+<h3 id="71-site-position">7.1 Site position</h3>
+<table><thead><tr><th style="text-align:left">Surface</th><th style="text-align:left">Change</th><th style="text-align:left">File</th></tr></thead><tbody><tr><td style="text-align:left">Footer, <strong>Explore</strong> column</td><td style="text-align:left">Append <code>{ label: 'Resources', url: '/resources' }</code> after Sermons</td><td style="text-align:left"><code>components/layout/Footer.tsx:51-70</code></td></tr><tr><td style="text-align:left">Footer, Sanity-managed</td><td style="text-align:left">Note in <code>footerNavColumns</code> field description that a third column is not supported</td><td style="text-align:left"><code>schemaTypes/siteSettings.ts</code></td></tr><tr><td style="text-align:left">Navbar</td><td style="text-align:left">Append <code>{ label: 'Resources', href: '/resources' }</code> — one edit reaches desktop and mobile</td><td style="text-align:left"><code>components/layout/Navbar.tsx:16-22</code></td></tr><tr><td style="text-align:left">Launcher (mobile quick links)</td><td style="text-align:left">Add to <strong>both</strong> hard-coded arrays; extract a shared const while there</td><td style="text-align:left"><code>components/layout/TheLauncher.tsx:244-277, 440-497</code></td></tr><tr><td style="text-align:left">About → Academic pillar CTA</td><td style="text-align:left">Add "Browse past questions" secondary action</td><td style="text-align:left"><code>components/about/AboutPillars.tsx:61</code></td></tr></tbody></table>
+<h3 id="72-url-hierarchy">7.2 URL hierarchy</h3>
+<pre class="code" data-lang=""><code>/resources                                              hub: search + faculty grid
+/resources/applied-sciences                             faculty: departments + counts
+/resources/applied-sciences/computer-science            department: level chips + courses
+/resources/applied-sciences/computer-science/csc-301    course: all sessions, all papers</code></pre>
+<p>Principles:</p>
+<ul>
+<li><strong>Canonical and stable.</strong> <code>faculty</code>/<code>department</code>/<code>course</code> slugs never change once published; a rename keeps the slug and updates the display name.</li>
+<li><strong>No level in the path.</strong> A course code already implies its level (<code>CSC 301</code> → 300). Putting level in the URL would create <code>/…/computer-science/300/csc-301</code> and invite duplicate content. Level is a <strong>filter</strong>, not a segment.</li>
+<li><strong>Query state is never canonical.</strong> <code>/resources?dept=computer-science</code> canonicalises to <code>/resources/applied-sciences/computer-science</code> via <code>&lt;link rel="canonical"&gt;</code>.</li>
+</ul>
+<h3 id="73-search-state-contract">7.3 Search state contract</h3>
+<p>All filters live in the query string so a link can be shared in a WhatsApp group — which is how this will actually spread.</p>
+<table><thead><tr><th style="text-align:left">Param</th><th style="text-align:left">Values</th><th style="text-align:left">Default</th></tr></thead><tbody><tr><td style="text-align:left"><code>q</code></td><td style="text-align:left">free text, ≤ 64 chars</td><td style="text-align:left">—</td></tr><tr><td style="text-align:left"><code>faculty</code></td><td style="text-align:left">faculty slug</td><td style="text-align:left">all</td></tr><tr><td style="text-align:left"><code>dept</code></td><td style="text-align:left">department slug</td><td style="text-align:left">all</td></tr><tr><td style="text-align:left"><code>level</code></td><td style="text-align:left"><code>100</code>…<code>600</code></td><td style="text-align:left">all</td></tr><tr><td style="text-align:left"><code>session</code></td><td style="text-align:left"><code>YYYY/YYYY</code></td><td style="text-align:left">all</td></tr><tr><td style="text-align:left"><code>type</code></td><td style="text-align:left">resource type</td><td style="text-align:left">all</td></tr></tbody></table>
+<p>Rules: unknown values are ignored (never 400); state is written with <code>router.replace</code> (no history spam); the back button restores filters.</p>
+<hr/>
+<h2 id="8-public-experience-specification">8. Public experience specification</h2>
+<h3 id="81-resources-hub">8.1 <code>/resources</code> — hub</h3>
+<pre class="code" data-lang=""><code>┌──────────────────────────────────────────────────────────────────────┐
+│  nav                                                       [Sign in]  │
+├──────────────────────────────────────────────────────────────────────┤
+│  ACADEMIC RESOURCES                                                  │
+│  Past Questions &amp; Course Materials                                   │
+│  Every faculty. Every level. Sorted by session.                      │
+│                                                                      │
+│  ┌────────────────────────────────────────────────────────────────┐  │
+│  │  ⌕  Search by course code or title — e.g. "CSC 301"            │  │
+│  └────────────────────────────────────────────────────────────────┘  │
+│                                                                      │
+│  [ All faculties ▾ ]  [ All levels ▾ ]  [ All sessions ▾ ]  [Type ▾] │
+├──────────────────────────────────────────────────────────────────────┤
+│  312 results                                        Sort: Newest ▾   │
+│                                                                      │
+│  ┌────────────────────────────────────────────────────────────────┐  │
+│  │ CSC 301 · Data Structures and Algorithms         300 Level      │  │
+│  │ Computer Science · Applied Sciences                             │  │
+│  │ ┌──────────────────────────┐ ┌──────────────────────────┐       │  │
+│  │ │ ⬇ 2023/2024 · First     │ │ ⬇ 2023/2024 · Second     │       │  │
+│  │ │   PDF · 1.2 MB          │ │   PDF · 1.4 MB           │       │  │
+│  │ └──────────────────────────┘ └──────────────────────────┘       │  │
+│  └────────────────────────────────────────────────────────────────┘  │
+│  …                                                                   │
+├──────────────────────────────────────────────────────────────────────┤
+│  footer: About · Leadership · Sermons · Resources · Give · Updates   │
+└──────────────────────────────────────────────────────────────────────┘</code></pre>
+<p>Behaviour:</p>
+<ul>
+<li>Search is <strong>local</strong> over the loaded index — filtering happens on the client with a pre-normalised haystack (<code>"csc301 csc 301 data structures algorithms 300 computer science"</code>). Debounce 120 ms. No network per keystroke.</li>
+<li>Results are grouped by <strong>course</strong>, not by file. A course card lists its paper chips, so "CSC 301 past questions" is one glance, not twelve rows.</li>
+<li>Faculty sharding means the first paint needs only the manifest; a faculty's shard loads on selection or on <code>q</code> (with a 300 ms "searching all faculties" state).</li>
+<li>Empty state deliberately offers recovery: <em>"No papers for CSC 305 yet. Request it →"</em> (a <code>mailto:</code> to the Academic Team, or a <code>/connect?tab=contact</code> deep link).</li>
+</ul>
+<h3 id="82-faculty-and-department-pages">8.2 Faculty and department pages</h3>
+<p>Generated for all active faculties and departments (<code>generateStaticParams</code>, ~6 + 36 = 42 pages). Each shows:</p>
+<ul>
+<li>Breadcrumb: <code>Resources / Applied Sciences / Computer Science</code>.</li>
+<li>Level chips with counts: <code>100 (24) · 200 (31) · 300 (28) …</code>.</li>
+<li>Course cards, grouped by level.</li>
+<li>Session coverage indicator: <code>2019/2020 – 2024/2025</code> — makes gaps obvious.</li>
+</ul>
+<p>These pages exist primarily for <strong>search engines and shareable deep links</strong>; the hub is where most traffic lands.</p>
+<h3 id="83-course-page">8.3 Course page</h3>
+<p>The richest page, and the one that will rank for <code>"&lt;course&gt; past questions ECCF"</code>.</p>
+<ul>
+<li>Heading: <code>CSC 301 — Data Structures and Algorithms</code></li>
+<li>Meta: <code>300 Level · Computer Science · Applied Sciences</code></li>
+<li>A <strong>session × semester matrix</strong>:</li>
+</ul>
+<p>| Session | First | Second | Marking scheme | |---|---|---|---| | 2024/2025 | ⬇ PDF 1.1 MB | ⬇ PDF 1.3 MB | — | | 2023/2024 | ⬇ PDF 1.2 MB | ⬇ PDF 1.4 MB | ⬇ PDF 0.4 MB | | 2022/2023 | ⬇ PDF 1.0 MB | ⬇ PDF 1.2 MB | — |</p>
+<p>An empty cell renders <code>Not available</code> in <code>text-stone-400</code>, never a broken link. This is the clearest possible answer to "sorted year by year".</p>
+<ul>
+<li>"Other courses in Computer Science" footer strip.</li>
+</ul>
+<h3 id="84-visual-language">8.4 Visual language</h3>
+<p>Inherits the public site exactly, so it feels native rather than bolted on:</p>
+<table><thead><tr><th style="text-align:left">Token</th><th style="text-align:left">Value</th><th style="text-align:left">Source</th></tr></thead><tbody><tr><td style="text-align:left">Page canvas</td><td style="text-align:left"><code>bg-[#fafaf9]</code></td><td style="text-align:left"><code>app/(public)/page.tsx</code></td></tr><tr><td style="text-align:left">Container</td><td style="text-align:left"><code>max-w-7xl mx-auto px-6 sm:px-10 lg:px-16 xl:px-20</code></td><td style="text-align:left">public convention</td></tr><tr><td style="text-align:left">Eyebrow</td><td style="text-align:left"><code>font-mono text-xs font-bold uppercase tracking-widest text-[#0077cc]</code></td><td style="text-align:left">hero badge pattern</td></tr><tr><td style="text-align:left">H1</td><td style="text-align:left"><code>font-serif</code> (Belleza)</td><td style="text-align:left"><code>app/globals.css</code></td></tr><tr><td style="text-align:left">Body</td><td style="text-align:left">Work Sans via <code>font-sans</code></td><td style="text-align:left"><code>app/layout.tsx</code></td></tr><tr><td style="text-align:left">Cards</td><td style="text-align:left"><code>bg-white rounded-3xl border border-stone-200/70 shadow-sm</code></td><td style="text-align:left">matches <code>.glass-card</code> family</td></tr><tr><td style="text-align:left">Inputs</td><td style="text-align:left"><code>min-h-[48px] rounded-2xl border-stone-200 focus:ring-2 focus:ring-[#0077cc]/30</code></td><td style="text-align:left"><code>SermonsFeed.tsx:629-635</code></td></tr><tr><td style="text-align:left">Primary action</td><td style="text-align:left"><code>bg-[#0077cc] text-white rounded-2xl min-h-11</code></td><td style="text-align:left">brand AA colour</td></tr></tbody></table>
+<p>Deliberately <strong>no</strong> framer-motion on the vault. Motion would add ~127 KB to a page whose only job is to serve a file fast. A single CSS <code>transition-colors</code> on hover is the entire animation budget.</p>
+<h3 id="85-states">8.5 States</h3>
+<table><thead><tr><th style="text-align:left">State</th><th style="text-align:left">Treatment</th></tr></thead><tbody><tr><td style="text-align:left">Loading (first paint)</td><td style="text-align:left">Skeleton cards, 6 rows, <code>animate-pulse</code></td></tr><tr><td style="text-align:left">Loading (facet switch)</td><td style="text-align:left">Existing results dim to 60% for 150 ms; no layout shift</td></tr><tr><td style="text-align:left">Empty (no results)</td><td style="text-align:left">Illustration-free copy + "Clear filters" + "Request this paper"</td></tr><tr><td style="text-align:left">Empty (no papers at all)</td><td style="text-align:left">"The vault is being populated. Check back soon." — never a blank page</td></tr><tr><td style="text-align:left">Error (index fetch failed)</td><td style="text-align:left">"Couldn't load the catalogue. Retry" with a real retry, not a reload</td></tr><tr><td style="text-align:left">Offline</td><td style="text-align:left"><code>navigator.onLine</code> banner: "You're offline. Downloaded files remain available."</td></tr><tr><td style="text-align:left">File unavailable</td><td style="text-align:left">Row still renders, button replaced by "Unavailable — report"</td></tr></tbody></table>
+<hr/>
+<h2 id="9-download-and-delivery-path">9. Download and delivery path</h2>
+<h3 id="91-why-not-stream-through-nextjs">9.1 Why not stream through Next.js</h3>
+<table><thead><tr><th style="text-align:left">Concern</th><th style="text-align:left">Direct CDN link</th><th style="text-align:left">Proxy route</th></tr></thead><tbody><tr><td style="text-align:left">Vercel response cap</td><td style="text-align:left">n/a</td><td style="text-align:left">4.5 MB — <strong>breaks immediately</strong></td></tr><tr><td style="text-align:left">Vercel bandwidth</td><td style="text-align:left">$0</td><td style="text-align:left">$0.15/GB</td></tr><tr><td style="text-align:left">Function invocations</td><td style="text-align:left">0</td><td style="text-align:left">1 per download</td></tr><tr><td style="text-align:left">Cold start</td><td style="text-align:left">none</td><td style="text-align:left">200–800 ms</td></tr><tr><td style="text-align:left">Range requests / resume</td><td style="text-align:left">Google CDN native</td><td style="text-align:left">must be hand-implemented</td></tr><tr><td style="text-align:left">Concurrency ceiling</td><td style="text-align:left">CDN-scale</td><td style="text-align:left">function concurrency</td></tr></tbody></table>
+<p>The proxy is rejected on the first row alone.</p>
+<h3 id="92-url-construction">9.2 URL construction</h3>
+<pre class="code" data-lang="ts"><code>// lib/resources/assets.ts
+export function paperDownloadUrl(asset: { url: string }, filename: string) {
+  const u = new URL(asset.url)               // https://cdn.sanity.io/files/&lt;proj&gt;/&lt;ds&gt;/&lt;hash&gt;.pdf
+  u.searchParams.set('dl', filename)          // Sanity: renames the saved file
+  return u.toString()
+}</code></pre>
+<p>The asset <code>url</code> arrives with the GROQ projection (<code>papers[]{ ..., "url": file.asset-&gt;url }</code>), so rendering a download button costs <strong>zero extra requests</strong>.</p>
+<p>Filename convention: <code>CSC301_2023-2024_First-Semester_Past-Questions.pdf</code> — a student who downloads six papers gets six distinguishable files.</p>
+<h3 id="93-cache-headers">9.3 Cache headers</h3>
+<p>Sanity already serves these correctly (immutable, hash-addressed). The only header work needed is on the <strong>catalogue HTML and index JSON</strong>, in <code>next.config.mjs</code>:</p>
+<pre class="code" data-lang="js"><code>async headers() {
+  return [
+    {
+      source: '/api/resources/index',
+      headers: [
+        { key: 'Cache-Control', value: 'public, s-maxage=3600, stale-while-revalidate=86400' },
+      ],
+    },
+    {
+      source: '/resources/:path*',
+      headers: [
+        { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+        { key: 'X-Content-Type-Options', value: 'nosniff' },
+      ],
+    },
+  ]
+}</code></pre>
+<h3 id="94-download-counting-optional-phase-2">9.4 Download counting (optional, Phase 2)</h3>
+<p>Because the CDN owns delivery, there is no server-side hit to count. Naive counting would mean a Sanity write per download — 5,000 writes in a burst, which is exactly the write amplification the current <code>aiSearchCache.hitCount</code> pattern would produce.</p>
+<p><strong>Design if required:</strong></p>
+<ol>
+<li><code>navigator.sendBeacon('/api/resources/track', { id, file })</code> on click — fire-and-forget, never blocks navigation.</li>
+<li>The route increments a counter in <strong>Upstash Redis</strong> (<code>INCR</code>), not Sanity. Free tier covers 500k commands/month.</li>
+<li>A Vercel cron (hourly) flushes deltas into <code>academicResource.downloadCount</code> in one batched mutation per run.</li>
+</ol>
+<p>Cost at 60k downloads/month: 60k Redis commands (12% of free tier) and 720 Sanity writes. Acceptable. Without a KV dependency the honest answer is <strong>"we don't count downloads"</strong> — and Phase 1 ships without them. Sanity's bandwidth chart gives a rough proxy if ever needed.</p>
+<hr/>
+<h2 id="10-admin-vault-roles-flows-and-bulk-upload">10. Admin vault: roles, flows and bulk upload</h2>
+<h3 id="101-who-can-do-what">10.1 Who can do what</h3>
+<p>Base grant is <code>admin</code> only; everything else is a predicate.</p>
+<table><thead><tr><th style="text-align:left">Capability</th><th style="text-align:center">CSGB (<code>admin</code>)</th><th style="text-align:center">Chaplain</th><th style="text-align:center">Academic Lead</th><th style="text-align:center">Academic Assistant</th></tr></thead><tbody><tr><td style="text-align:left">Open <code>/dashboard/resources</code></td><td style="text-align:center">✓</td><td style="text-align:center">✓</td><td style="text-align:center">✓</td><td style="text-align:center">✓</td></tr><tr><td style="text-align:left">See drafts and the review queue</td><td style="text-align:center">✓</td><td style="text-align:center">✓</td><td style="text-align:center">✓</td><td style="text-align:center">✓</td></tr><tr><td style="text-align:left">Upload / edit metadata</td><td style="text-align:center">✓</td><td style="text-align:center">✓</td><td style="text-align:center">✓</td><td style="text-align:center">✓</td></tr><tr><td style="text-align:left">Submit for review</td><td style="text-align:center">✓</td><td style="text-align:center">✓</td><td style="text-align:center">✓</td><td style="text-align:center">✓</td></tr><tr><td style="text-align:left"><strong>Approve &amp; publish</strong></td><td style="text-align:center">✓</td><td style="text-align:center">✓</td><td style="text-align:center">✓</td><td style="text-align:center">—</td></tr><tr><td style="text-align:left">Delete or archive</td><td style="text-align:center">✓</td><td style="text-align:center">✓</td><td style="text-align:center">✓</td><td style="text-align:center">—</td></tr><tr><td style="text-align:left">Manage courses/faculty taxonomy</td><td style="text-align:center">✓</td><td style="text-align:center">—</td><td style="text-align:center">✓</td><td style="text-align:center">—</td></tr><tr><td style="text-align:left">See audit log</td><td style="text-align:center">✓</td><td style="text-align:center">✓</td><td style="text-align:center">✓</td><td style="text-align:center">—</td></tr></tbody></table>
+<p>Rationale: the Assistant does the labour (upload, tag, sort), the Lead accepts the risk (publish, delete). This is the two-key principle applied to a content pipeline, and it matches the existing <code>rank: 'assistant'</code> semantics in the worker schema.</p>
+<h3 id="102-rbac-code-shape">10.2 RBAC code shape</h3>
+<pre class="code" data-lang="ts"><code>// lib/dashboard/rbac.ts
+export type DashboardSection = /* … */ | 'resources'
+export type DashboardPermission =
+  | /* … */
+  | 'resources:upload'
+  | 'resources:review'
+  | 'resources:publish'
+  | 'resources:delete'
+  | 'resources:taxonomy'
+
+SECTION_PATHS.resources = '/dashboard/resources'
+// base grant stays admin-only; everyone else must pass a predicate
+// SECTION_ACCESS.resources = ['admin']
+
+export function isAcademicTeamMember(session?: DashboardSession | null): boolean {
+  if (!session) return false
+  const positions = session.access?.positions ?? []
+  const onAcademicTeam = positions.some((p) =&gt; {
+    if (p.status !== 'approved') return false
+    const key = (p.team?.key || '').toLowerCase()
+    const name = (p.team?.name || p.teamName || '').toLowerCase()
+    return key === 'academic' || name.includes('academic')
+  })
+  if (onAcademicTeam) return true
+  const leading = (session.leadingTeam || '').toLowerCase()
+  return leading.includes('academic')
+}
+
+export function isVaultOverseer(session?: DashboardSession | null): boolean {
+  return session?.role === 'admin' || Boolean(session?.access?.isChaplain)
+}</code></pre>
+<p>Then, in <code>canAccessSection</code>:</p>
+<pre class="code" data-lang="ts"><code>if (section === 'resources') {
+  return isVaultOverseer(session) || isAcademicTeamMember(session)
+}</code></pre>
+<p>and in <code>hasPermission</code>, an equivalent branch for the five <code>resources:*</code> permissions, with <code>publish</code>/<code>delete</code>/<code>taxonomy</code> restricted to <code>isVaultOverseer(session) || isAcademicTeamLead(session)</code>.</p>
+<p><code>isAcademicTeamLead</code> is <code>isAcademicTeamMember</code> <strong>plus</strong> a check that the member is not <em>only</em> an assistant:</p>
+<pre class="code" data-lang="ts"><code>const isAssistantOnly =
+  positions.length &gt; 0 &amp;&amp;
+  positions.every((p) =&gt; p.rank === 'assistant') &amp;&amp;
+  !isVaultOverseer(session)</code></pre>
+<h3 id="103-dashboard-navigation">10.3 Dashboard navigation</h3>
+<p><code>components/dashboard/shell/nav-items.ts</code>:</p>
+<pre class="code" data-lang="ts"><code>// add to DashboardSection union → NavItem
+{ section: 'resources', label: 'Academic Vault', href: SECTION_PATHS.resources, icon: LibraryBig }
+
+// new group, ordered between People and Stewardship
+{ id: 'academic', label: 'Academics', sections: ['resources'] }</code></pre>
+<p><code>NavGroupId</code> (line ~35) must gain <code>'academic'</code>. Because <code>getGroupedNavItems</code> filters by the server-computed permitted section list (<code>app/(dashboard)/dashboard/layout.tsx:46-48</code>), the tab simply does not exist for anyone unauthorised — no client-side hiding.</p>
+<h3 id="104-page-structure">10.4 Page structure</h3>
+<pre class="code" data-lang=""><code>/dashboard/resources?tab=overview|library|review|upload|taxonomy</code></pre>
+<table><thead><tr><th style="text-align:left">Tab</th><th style="text-align:left">Contents</th></tr></thead><tbody><tr><td style="text-align:left"><strong>Overview</strong></td><td style="text-align:left">4 KPIs: published papers · pending review · sessions covered / expected · storage used. Plus "Coverage gaps" card (departments with &lt; 3 sessions) and "Recent uploads".</td></tr><tr><td style="text-align:left"><strong>Library</strong></td><td style="text-align:left"><code>DataToolbar</code> + table: course, level, session, type, papers, status, uploaded by, updated. Row → <code>RecordSheet</code> editor.</td></tr><tr><td style="text-align:left"><strong>Review</strong></td><td style="text-align:left">Queue of <code>pending_review</code>, oldest first. Diff-style preview: metadata + a PDF preview iframe + Approve / Request changes.</td></tr><tr><td style="text-align:left"><strong>Upload</strong></td><td style="text-align:left">The bulk wizard (§10.5).</td></tr><tr><td style="text-align:left"><strong>Taxonomy</strong></td><td style="text-align:left">Faculty list, course list, orphan detection ("course with no papers"), bulk rename. Lead only.</td></tr></tbody></table>
+<p>Reuses verbatim: <code>PageContainer</code>, <code>PageHeader</code>, <code>KpiStrip</code>, <code>DataToolbar</code>, <code>Table</code>, <code>StatusBadge</code>, <code>RecordSheet</code>, <code>ConfirmDialog</code>, <code>toastFromResult</code> — all under <code>components/dashboard/ui/</code>.</p>
+<h3 id="105-bulk-upload-wizard">10.5 Bulk upload wizard</h3>
+<p>The requirement is "a department's papers arrive as dozens of files at once". A one-at-a-time form would make the vault never launch.</p>
+<p><strong>Step 1 — Drop</strong></p>
+<pre class="code" data-lang=""><code>┌──────────────────────────────────────────────────────────────┐
+│  ⬆  Drag PDFs here, or browse                                │
+│     200 files max · 4 MB per file · PDF only                 │
+└──────────────────────────────────────────────────────────────┘</code></pre>
+<p>Accept <code>.pdf</code>. Reject with a per-file reason, never a global failure. Immediately compute SHA-256 in a Worker so duplicates can be flagged before upload (<code>crypto.subtle.digest</code>).</p>
+<p><strong>Step 2 — Batch defaults</strong></p>
+<p><code>Faculty → Department → Level → Session → Semester → Type</code> set once, applied to every file. Because a batch is almost always one department and one session, this removes ~90% of the typing.</p>
+<p><strong>Step 3 — Per-file table (the only real work)</strong></p>
+<table><thead><tr><th style="text-align:left">File</th><th style="text-align:left">Course code</th><th style="text-align:left">Title</th><th style="text-align:left">Session</th><th style="text-align:left">Sem</th><th style="text-align:left">Type</th><th style="text-align:left">Size</th><th style="text-align:left">Status</th></tr></thead><tbody><tr><td style="text-align:left"><code>csc301_2023_1.pdf</code></td><td style="text-align:left"><code>CSC 301</code> ▾</td><td style="text-align:left">Data Structures</td><td style="text-align:left"><code>2023/2024</code></td><td style="text-align:left">First</td><td style="text-align:left">Past Q</td><td style="text-align:left">1.2 MB</td><td style="text-align:left">✓ ready</td></tr><tr><td style="text-align:left"><code>csc301_2023_2.pdf</code></td><td style="text-align:left"><code>CSC 301</code> ▾</td><td style="text-align:left">Data Structures</td><td style="text-align:left"><code>2023/2024</code></td><td style="text-align:left">Second</td><td style="text-align:left">Past Q</td><td style="text-align:left">1.4 MB</td><td style="text-align:left">✓ ready</td></tr><tr><td style="text-align:left"><code>csc302_2023_1.pdf</code></td><td style="text-align:left"><code>CSC 302</code> ▾</td><td style="text-align:left">Operating Systems</td><td style="text-align:left"><code>2023/2024</code></td><td style="text-align:left">First</td><td style="text-align:left">Past Q</td><td style="text-align:left">1.1 MB</td><td style="text-align:left">⚠ duplicate</td></tr><tr><td style="text-align:left"><code>scan_big.pdf</code></td><td style="text-align:left">—</td><td style="text-align:left">—</td><td style="text-align:left">—</td><td style="text-align:left">—</td><td style="text-align:left">—</td><td style="text-align:left">5.2 MB</td><td style="text-align:left">✕ too large</td></tr></tbody></table>
+<p>Features that make it usable:</p>
+<ul>
+<li><strong>Course autocomplete</strong> from the existing <code>course</code> docs, with "Create CSC 309" inline when unknown. Creating a course is a single extra document and keeps the taxonomy clean.</li>
+<li><strong>Filename inference.</strong> <code>csc301_2023_s1.pdf</code> pre-fills course <code>CSC 301</code>, session <code>2023/2024</code>, semester <code>First</code>. The Academic Assistant corrects rather than types.</li>
+<li><strong>Duplicate detection</strong> on (a) identical SHA-256 — Sanity would dedupe the asset anyway, so surface it — and (b) same course + session + semester + type already published. Offer "replace", "keep both", "skip".</li>
+<li><strong>Bulk session fill</strong> — a "fill down" control on any column, the spreadsheet gesture everyone expects.</li>
+<li><strong>Per-row upload progress</strong> with retry, and a batch-level progress bar. Uploads run with concurrency 3 to avoid saturating a campus connection.</li>
+</ul>
+<p><strong>Step 4 — Result</strong></p>
+<p><code>38 uploaded · 2 duplicates skipped · 1 file too large</code> with a downloadable CSV of failures. Creates one <code>resourceUploadBatch</code> document. Everything lands in <code>pending_review</code>; nothing is public.</p>
+<p><strong>Failure semantics:</strong> a failed upload never leaves an orphan document. Order is always <em>asset first, then document</em>; if the document write fails, the asset is unreferenced garbage that Sanity's dedupe reuse will pick up on retry.</p>
+<h3 id="106-server-action-contract">10.6 Server action contract</h3>
+<p>Follows the house pattern exactly (<code>lib/dashboard/action-result.ts</code>):</p>
+<pre class="code" data-lang="ts"><code>export type ActionResult&lt;T = void&gt; =
+  | { ok: true; data: T }
+  | { ok: false; error: string; fieldErrors?: Record&lt;string, string[]&gt; }</code></pre>
+<table><thead><tr><th style="text-align:left">Action</th><th style="text-align:left">Guard</th><th style="text-align:left">Revalidates</th></tr></thead><tbody><tr><td style="text-align:left"><code>createResourceDraft</code></td><td style="text-align:left"><code>authorize('resources:upload')</code></td><td style="text-align:left"><code>/dashboard/resources</code></td></tr><tr><td style="text-align:left"><code>updateResource</code></td><td style="text-align:left"><code>authorize('resources:upload')</code> + ownership or lead</td><td style="text-align:left"><code>/dashboard/resources</code></td></tr><tr><td style="text-align:left"><code>submitForReview</code></td><td style="text-align:left"><code>authorize('resources:upload')</code></td><td style="text-align:left"><code>/dashboard/resources</code></td></tr><tr><td style="text-align:left"><code>approveResource</code></td><td style="text-align:left"><code>authorize('resources:publish')</code></td><td style="text-align:left"><code>/dashboard/resources</code>, tag <code>resources</code></td></tr><tr><td style="text-align:left"><code>requestChanges</code></td><td style="text-align:left"><code>authorize('resources:review')</code></td><td style="text-align:left"><code>/dashboard/resources</code></td></tr><tr><td style="text-align:left"><code>archiveResource</code></td><td style="text-align:left"><code>authorize('resources:delete')</code></td><td style="text-align:left"><code>/dashboard/resources</code>, tag <code>resources</code></td></tr><tr><td style="text-align:left"><code>createCourse</code> / <code>updateCourse</code></td><td style="text-align:left"><code>authorize('resources:taxonomy')</code></td><td style="text-align:left">tag <code>resources</code></td></tr><tr><td style="text-align:left"><code>bulkCreateResources</code></td><td style="text-align:left"><code>authorize('resources:upload')</code></td><td style="text-align:left"><code>/dashboard/resources</code></td></tr></tbody></table>
+<p>Every action re-derives the session server-side; none trusts a role from the client. This matches <code>app/actions/meeting-minutes-actions.ts:78-99</code>.</p>
+<h3 id="107-audit-trail">10.7 Audit trail</h3>
+<p>Reuse the two conventions already in the repo:</p>
+<ol>
+<li><strong>Structured stamps on the document</strong> — <code>uploadedBy</code>, <code>reviewedBy</code>, <code>publishedAt</code>, <code>reviewNotes</code>. This is the <code>decidedBy / decidedAt</code> pattern from <code>positions[]</code>.</li>
+<li><strong>Batch records</strong> — <code>resourceUploadBatch</code> mirrors <code>workerOffboardingAudit</code> (<code>app/actions/worker-actions.ts:757-829</code>), giving a durable history of who ingested what and what failed.</li>
+</ol>
+<p>No generic <code>activityLog</code> type is introduced; the repo has deliberately avoided one.</p>
+<hr/>
+<h2 id="11-caching-and-the-5000-concurrent-budget">11. Caching and the 5,000-concurrent budget</h2>
+<h3 id="111-the-three-layers-and-which-one-you-are-actually-scaling">11.1 The three layers, and which one you are actually scaling</h3>
+<p>A common misreading of "no lag from Sanity Studio" is that the Studio is in the path. It is not — the Studio is a separate static SPA at <code>eccf-backend.sanity.studio</code>. The three layers that matter:</p>
+<table><thead><tr><th style="text-align:left">Layer</th><th style="text-align:left">In a student's request path today?</th><th style="text-align:left">After this design</th></tr></thead><tbody><tr><td style="text-align:left">Sanity <strong>Studio</strong></td><td style="text-align:left">Never</td><td style="text-align:left">Never</td></tr><tr><td style="text-align:left">Sanity <strong>Content Lake</strong> (<code>api.sanity.io</code>, token, <code>useCdn:false</code>)</td><td style="text-align:left"><strong>Yes</strong> — 2–7 queries per page view</td><td style="text-align:left"><strong>No</strong> — build/revalidate only</td></tr><tr><td style="text-align:left">Sanity <strong>Asset CDN</strong> (<code>cdn.sanity.io</code>)</td><td style="text-align:left">Only for images</td><td style="text-align:left"><strong>Yes</strong> — and that is correct and desirable</td></tr></tbody></table>
+<p>So the work is not "get off Sanity"; it is "stop querying Sanity per visitor, and put the bytes on the CDN".</p>
+<h3 id="112-read-path">11.2 Read path</h3>
+<figure class="diagram">
+    <ol class="steps">
+      <li><span class="who">Student</span><span class="to">→ Vercel edge</span><span class="what"><code>GET /resources</code> · 200 · 42 ms · static HTML</span></li>
+      <li><span class="who">Student</span><span class="to">→ Vercel edge</span><span class="what"><code>GET /api/resources/index</code> · manifest · edge-cached</span></li>
+      <li><span class="who">Student</span><span class="to">→ Vercel edge</span><span class="what">faculty shard · 24 KB gzip</span></li>
+      <li class="local"><span class="who">Student</span><span class="to">→ device</span><span class="what">filtering is local — no further requests</span></li>
+      <li><span class="who">Student</span><span class="to">→ cdn.sanity.io</span><span class="what">PDF · cache HIT · immutable</span></li>
+    </ol>
+    <div class="steps-note">Next.js and the Content Lake appear only when an editor publishes — never on this path.</div>
+    <figcaption>Figure 3 — Read path for a student visit.</figcaption>
+  </figure>
+<h3 id="113-write-path-publish-live">11.3 Write path (publish → live)</h3>
+<figure class="diagram">
+    <ol class="steps">
+      <li><span class="who">Academic Lead</span><span class="to">→ dashboard</span><span class="what">Approve</span></li>
+      <li><span class="who">Dashboard</span><span class="to">→ Server Action</span><span class="what"><code>approveResource(id)</code></span></li>
+      <li><span class="who">Action</span><span class="to">→ Content Lake</span><span class="what">patch <code>status = published</code></span></li>
+      <li><span class="who">Action</span><span class="to">→ Vercel cache</span><span class="what"><code>revalidateTag('resources')</code></span></li>
+      <li><span class="who">Sanity</span><span class="to">→ /api/webhooks/sanity</span><span class="what">signed publish webhook</span></li>
+      <li><span class="who">Webhook</span><span class="to">→ Vercel cache</span><span class="what">verify secret · revalidate tag + path</span></li>
+      <li class="local"><span class="who">Next visitor</span><span class="to">→ edge</span><span class="what">fresh page, ≤ 60 s after publish</span></li>
+    </ol>
+    <div class="steps-note">Two invalidation paths on purpose: the action covers the editor's own navigation; the webhook catches edits made directly in Studio.</div>
+    <figcaption>Figure 4 — Write path: publish to live.</figcaption>
+  </figure>
+<p>Two invalidation paths exist deliberately: the action invalidates immediately for the editor's own navigation, and the webhook catches edits made directly in Studio.</p>
+<h3 id="114-catalogue-query-single-denormalised-by-design">11.4 Catalogue query (single, denormalised by design)</h3>
+<p>Because <code>faculty</code>, <code>department</code> and <code>level</code> are denormalised onto the resource, the index build is one query — no joins, no reference resolution, no N+1.</p>
+<pre class="code" data-lang="groq"><code>// lib/resources/queries.ts
+export const VAULT_CATALOG_QUERY = /* groq */ `
+  *[
+    _type == "academicResource" &amp;&amp;
+    status == "published" &amp;&amp;
+    isActive == true
+  ] | order(sortKey desc) {
+    _id,
+    _updatedAt,
+    title,
+    session,
+    semester,
+    resourceType,
+    level,
+    "slug": course-&gt;slug,
+    "code": course-&gt;code,
+    "courseTitle": course-&gt;title,
+    "department": department-&gt;{ name, "slug": slug.current },
+    "faculty": faculty-&gt;{ name, "slug": slug.current },
+    "papers": papers[]{
+      label,
+      "url": file.asset-&gt;url,
+      "bytes": file.asset-&gt;size,
+      pageCount
+    }
+  }
+`</code></pre>
+<p>Wrapped in <code>unstable_cache</code> with tags, using a <strong>new</strong> client:</p>
+<pre class="code" data-lang="ts"><code>// lib/sanity.ts — additive only
+export const sanityCatalogClient = createClient({
+  projectId,
+  dataset,
+  apiVersion: '2025-02-19',
+  perspective: 'published',
+  useCdn: true,          // ← the whole point: API CDN, 1M quota
+  timeout: 5000,
+  maxRetries: 1,
+  token: process.env.SANITY_READ_TOKEN,
+})</code></pre>
+<p>Private datasets are cacheable in the API CDN keyed by the access token (Sanity docs, confirmed), so <code>useCdn: true</code> is safe here. Existing clients are untouched — no behaviour change anywhere else.</p>
+<h3 id="115-index-projection">11.5 Index projection</h3>
+<pre class="code" data-lang="ts"><code>// lib/resources/index-builder.ts
+export interface VaultIndexEntry {
+  i: string      // resource id
+  c: string      // course code, normalised: "CSC301"
+  t: string      // course title
+  d: string      // department slug
+  f: string      // faculty slug
+  l: string      // level
+  s: string      // session "2023/2024"
+  m: string      // semester initial F|S|B
+  y: string      // resource type initial
+  p: number      // paper count
+  b: number      // total bytes (KB)
+}</code></pre>
+<p>Short keys cut payload ~35%. A pre-computed <code>haystack</code> string per entry powers matching. Size at 3,000 entries: ~540 KB raw, <strong>~85 KB gzipped</strong> across all shards; a single faculty shard is ~20–30 KB.</p>
+<p>Sharding: <code>manifest.json</code> (faculties, departments, sessions, counts, <code>generatedAt</code>) + <code>{faculty}.json</code>. Both are <code>unstable_cache</code>d with tag <code>resources</code> and served with <code>s-maxage=3600, stale-while-revalidate=86400</code>.</p>
+<h3 id="116-concurrency-budget">11.6 Concurrency budget</h3>
+<table><thead><tr><th style="text-align:left">Stage</th><th style="text-align:left">1,000 users</th><th style="text-align:left">5,000 users</th><th style="text-align:left">20,000 users</th><th style="text-align:left">Bottleneck</th></tr></thead><tbody><tr><td style="text-align:left">HTML (<code>/resources</code>)</td><td style="text-align:left">edge</td><td style="text-align:left">edge</td><td style="text-align:left">edge</td><td style="text-align:left">none — static asset</td></tr><tr><td style="text-align:left">Index JSON</td><td style="text-align:left">edge</td><td style="text-align:left">edge</td><td style="text-align:left">edge</td><td style="text-align:left">none — cached, immutable-ish</td></tr><tr><td style="text-align:left">Search filtering</td><td style="text-align:left">device</td><td style="text-align:left">device</td><td style="text-align:left">device</td><td style="text-align:left">client CPU only</td></tr><tr><td style="text-align:left">PDF download</td><td style="text-align:left">Google CDN</td><td style="text-align:left">Google CDN</td><td style="text-align:left">Google CDN</td><td style="text-align:left"><strong>monthly GB</strong>, not concurrency</td></tr><tr><td style="text-align:left">Sanity API requests</td><td style="text-align:left">0</td><td style="text-align:left">0</td><td style="text-align:left">0</td><td style="text-align:left">n/a</td></tr><tr><td style="text-align:left">Vercel invocations</td><td style="text-align:left">0</td><td style="text-align:left">0</td><td style="text-align:left">0</td><td style="text-align:left">n/a</td></tr></tbody></table>
+<p>The design removes concurrency from the critical path entirely. The only variable cost is bytes, and ADR-002 prices it.</p>
+<h3 id="117-client-bundle-budget">11.7 Client bundle budget</h3>
+<p>The vault layout deliberately omits <code>framer-motion</code> (127 KB), <code>TheLauncher</code>, <code>AiSearchFloatingModal</code>, <code>NavigationProgressBar</code>, <code>ScrollToTop</code> and <code>InitialPageLoader</code>'s 400 ms splash.</p>
+<table><thead><tr><th style="text-align:left">Surface</th><th style="text-align:right">Current (public group)</th><th style="text-align:right">Vault target</th><th style="text-align:right">Saved</th></tr></thead><tbody><tr><td style="text-align:left">First-load JS, <code>/</code></td><td style="text-align:right">546 KB</td><td style="text-align:right">~300 KB</td><td style="text-align:right">246 KB</td></tr><tr><td style="text-align:left">framer-motion chunk</td><td style="text-align:right">127 KB</td><td style="text-align:right">0</td><td style="text-align:right">127 KB</td></tr><tr><td style="text-align:left">Splash delay</td><td style="text-align:right">400 ms</td><td style="text-align:right">0</td><td style="text-align:right">400 ms</td></tr></tbody></table>
+<p>On a 3G campus connection that is roughly a second off time-to-interactive — the difference between a student using the vault and asking a coursemate for a PDF.</p>
+<h3 id="118-cold-start-and-failure-behaviour">11.8 Cold-start and failure behaviour</h3>
+<ul>
+<li>If the index endpoint fails, the hub still renders every faculty card from cached HTML and the client retries the index once with backoff.</li>
+<li>If Sanity is down during revalidation, the previous static page continues serving (ISR's stale-but-served guarantee). <strong>The vault cannot be taken down by a Sanity outage</strong> — a property the current dynamic pages do not have.</li>
+<li><code>sanityCatalogClient</code> timeout of 5 s and <code>maxRetries: 1</code> keep a revalidation from hanging a build.</li>
+</ul>
+<hr/>
+<h2 id="12-security-and-abuse-resistance">12. Security and abuse resistance</h2>
+<h3 id="121-threat-model-realistic-not-theatrical">12.1 Threat model (realistic, not theatrical)</h3>
+<table><thead><tr><th style="text-align:left">Threat</th><th style="text-align:left">Likelihood</th><th style="text-align:left">Impact</th><th style="text-align:left">Control</th></tr></thead><tbody><tr><td style="text-align:left">Malicious PDF uploaded by a compromised staff account</td><td style="text-align:left">Low</td><td style="text-align:left">High (browser exploit, XSS via PDF JS)</td><td style="text-align:left">Sanitise on ingest; magic-byte check; <code>nosniff</code>; review queue</td></tr><tr><td style="text-align:left">Bulk scraping of the whole vault</td><td style="text-align:left">Medium</td><td style="text-align:left">Bandwidth cost only</td><td style="text-align:left">Accept; add rate limits if bandwidth alerts fire</td></tr><tr><td style="text-align:left">Hotlinking from another site</td><td style="text-align:left">Medium</td><td style="text-align:left">Bandwidth cost</td><td style="text-align:left">Accept (public content); document the $/GB exposure</td></tr><tr><td style="text-align:left">Copyright complaint over a paper</td><td style="text-align:left">Medium</td><td style="text-align:left">Legal</td><td style="text-align:left">Takedown SOP in §14.5; <code>archived</code> state</td></tr><tr><td style="text-align:left">Upload endpoint abused to fill storage</td><td style="text-align:left">Low</td><td style="text-align:left">100 GB cap / $0.50/GB</td><td style="text-align:left">Auth + per-user quota + size cap</td></tr><tr><td style="text-align:left">Draft leakage via preview</td><td style="text-align:left">Low for vault, medium generally</td><td style="text-align:left">Unpublished content exposed</td><td style="text-align:left">Fix F10 (§12.3)</td></tr><tr><td style="text-align:left">Staff account takeover</td><td style="text-align:left">Low</td><td style="text-align:left">Full vault write</td><td style="text-align:left">Clerk MFA + audit trail + two-key publish</td></tr></tbody></table>
+<h3 id="122-upload-hardening">12.2 Upload hardening</h3>
+<p>Reuse the discipline already present in <code>app/api/upload-drive/route.ts</code>:</p>
+<ol>
+<li><strong>Authorise</strong> — Clerk session, then <code>hasPermission('resources:upload')</code>. Never trust a client-supplied role.</li>
+<li><strong>Size</strong> — reject <code>&gt; 4 MB</code> before reading the body (<code>Content-Length</code> check first, then a post-read guard).</li>
+<li><strong>Magic bytes</strong> — the first bytes must be <code>%PDF-</code>. Extension and <code>Content-Type</code> are advisory only (the existing route already does exactly this for images).</li>
+<li><strong>Sanitise</strong> — a PDF can carry JavaScript, launch actions, embedded files and form submissions. Strip them on ingest:</li>
+<li>Phase 1: reject PDFs containing <code>/JavaScript</code>, <code>/JS</code>, <code>/Launch</code>, <code>/EmbeddedFile</code>, <code>/OpenAction</code> tokens (a cheap byte scan catches the overwhelming majority).</li>
+<li>Phase 2: add <code>qpdf --qdf</code> or Ghostscript re-render for full normalisation, in the same request (files are ≤ 4 MB, so this is fast).</li>
+<li><strong>Deduplicate</strong> — SHA-256; identical content reuses the existing asset (Sanity dedupes by content hash anyway).</li>
+<li><strong>Reference, don't copy</strong> — the asset is uploaded first, then the document references it. A failed document write leaves an unreferenced asset, which is harmless and reusable.</li>
+<li><strong>Rate limit</strong> — 60 uploads/hour/worker. Because the existing limiter is per-instance (<code>lib/sermon-ai/rate-limit.ts</code>), for the admin path an in-memory limiter is acceptable; admin traffic is tiny and single-user.</li>
+</ol>
+<h3 id="123-mandatory-adjacent-fix-preview-secret">12.3 Mandatory adjacent fix: preview secret</h3>
+<p>Not vault code, but the same class of bug would undermine any future gated content:</p>
+<pre class="code" data-lang="ts"><code>// app/api/preview/route.ts — proposed
+const secret = process.env.SANITY_PREVIEW_SECRET
+const provided = new URL(request.url).searchParams.get('secret')
+if (!secret || !constantTimeStringEqual(provided ?? '', secret)) {
+  return new Response('Invalid preview token', { status: 401 })
+}</code></pre>
+<p>and stop treating a bare <code>?preview=true</code> cookie as authorisation in <code>middleware.ts:68-75</code> / <code>(public)/layout.tsx:35-42</code>. Low effort, removes a real exposure.</p>
+<h3 id="124-middleware-hygiene">12.4 Middleware hygiene</h3>
+<p>Add <code>pdf</code> to the exclusion list so same-origin PDFs (should any ever exist, e.g. a signed policy document) never invoke Clerk:</p>
+<pre class="code" data-lang="ts"><code>'/((?!_next|[^?]*\\.(?:html?|css|js(?!on)|jpe?g|webp|png|gif|svg|ttf|woff2?|ico|csv|docx?|xlsx?|zip|pdf|webmanifest)).*)'</code></pre>
+<h3 id="125-content-policy">12.5 Content policy</h3>
+<ul>
+<li>Only past questions, marking schemes, course outlines and handouts. <strong>No</strong> lecture slides containing a lecturer's personal contact details, no solution manuals for textbooks currently in use, no material explicitly marked confidential.</li>
+<li>Every published paper must be attributable to a course in the seeded department list.</li>
+<li>A one-paragraph takedown rule: any copyright holder may request removal via the contact form; the Academic Lead archives within 48 hours; the asset is deleted after the document is archived.</li>
+</ul>
+<h3 id="126-privacy">12.6 Privacy</h3>
+<p>The vault processes <strong>no personal data</strong>: no accounts, no names, no download history tied to a person. This keeps it outside the NDPR surface that governs the worker and welfare ledgers. The only retained personal data is the <em>uploader's</em> name and worker reference on the audit fields — legitimate-interest operational record, consistent with existing practice.</p>
+<hr/>
+<h2 id="13-accessibility-seo-and-analytics">13. Accessibility, SEO and analytics</h2>
+<h3 id="131-accessibility-wcag-22-aa">13.1 Accessibility (WCAG 2.2 AA)</h3>
+<table><thead><tr><th style="text-align:left">Requirement</th><th style="text-align:left">Implementation</th></tr></thead><tbody><tr><td style="text-align:left">Contrast</td><td style="text-align:left"><code>#0077cc</code> on <code>#fafaf9</code> ≥ 4.5:1 (already the site's documented AA choice, <code>app/globals.css:8-9</code>)</td></tr><tr><td style="text-align:left">Touch targets</td><td style="text-align:left"><code>min-h-11</code> (44 px) on every chip, filter, and download button</td></tr><tr><td style="text-align:left">Keyboard</td><td style="text-align:left">Filter chips are real <code>&lt;button&gt;</code>s in a roving-tabindex group; the results list is reachable and each row's links are in DOM order</td></tr><tr><td style="text-align:left">Screen readers</td><td style="text-align:left"><code>aria-live="polite"</code> announces "312 results" after filtering; download buttons carry <code>aria-label="Download CSC 301 2023/2024 First Semester past questions, PDF, 1.2 megabytes"</code></td></tr><tr><td style="text-align:left">Focus</td><td style="text-align:left">Visible <code>focus-visible:ring-2</code> on all interactive elements, matching <code>Footer.tsx:104-107</code></td></tr><tr><td style="text-align:left">Motion</td><td style="text-align:left"><code>prefers-reduced-motion</code> disables the skeleton pulse</td></tr><tr><td style="text-align:left">Zoom</td><td style="text-align:left">Layout holds at 200% and 320 px width; no horizontal scroll</td></tr><tr><td style="text-align:left">Forms</td><td style="text-align:left">Search input has a persistent <code>&lt;label class="sr-only"&gt;</code>; errors are announced, not just coloured</td></tr></tbody></table>
+<h3 id="132-seo">13.2 SEO</h3>
+<ul>
+<li><strong><code>app/sitemap.ts</code></strong> (new) enumerating <code>/resources</code>, 6 faculty pages, 36 department pages, ~800 course pages, plus existing routes.</li>
+<li><strong>Metadata per page</strong>: <code>title: "CSC 301 Past Questions — ECCF Academic Vault"</code>, description built from course title, level, department and years available.</li>
+<li><strong>JSON-LD</strong> on course pages: <code>LearningResource</code> with <code>learningResourceType: "Exam paper"</code>, <code>educationalLevel</code>, <code>about</code>, <code>isAccessibleForFree: true</code>, <code>provider</code>.</li>
+<li><strong>Canonical</strong> on every filtered view → the clean path.</li>
+<li><strong><code>robots</code></strong>: index the vault. It is public, useful, and the primary organic acquisition channel.</li>
+<li><strong>Open Graph</strong> image per faculty (static, generated once) so WhatsApp previews look intentional — this is how links will actually spread.</li>
+</ul>
+<h3 id="133-analytics">13.3 Analytics</h3>
+<p>There is currently <strong>no analytics at all</strong> in this repo (no GA, no Vercel Analytics, no Sentry). Rather than bolt on a third-party tracker, add <strong>Vercel Web Analytics + Speed Insights</strong>:</p>
+<ul>
+<li>Privacy-friendly, cookieless, no consent banner needed.</li>
+<li>Gives page views, referrers, Core Web Vitals per route.</li>
+<li>Custom events: <code>resource_search</code>, <code>resource_filter</code>, <code>resource_download</code> (id only, no identity).</li>
+</ul>
+<p>Success instrumentation:</p>
+<table><thead><tr><th style="text-align:left">Question</th><th style="text-align:left">Signal</th></tr></thead><tbody><tr><td style="text-align:left">Are students finding papers?</td><td style="text-align:left"><code>resource_download</code> / <code>resource_search</code> ratio</td></tr><tr><td style="text-align:left">Where do they give up?</td><td style="text-align:left">Search-with-no-download events, by query</td></tr><tr><td style="text-align:left">Which faculties are underserved?</td><td style="text-align:left">Coverage-gap card vs download distribution</td></tr><tr><td style="text-align:left">Is it fast?</td><td style="text-align:left">Speed Insights p75 LCP &lt; 2.0 s, INP &lt; 200 ms</td></tr></tbody></table>
+<hr/>
+<h2 id="14-observability-and-operations">14. Observability and operations</h2>
+<h3 id="141-what-to-watch">14.1 What to watch</h3>
+<table><thead><tr><th style="text-align:left">Signal</th><th style="text-align:left">Source</th><th style="text-align:left">Alert threshold</th></tr></thead><tbody><tr><td style="text-align:left">Sanity bandwidth</td><td style="text-align:left">Manage → Usage</td><td style="text-align:left"><strong>80% of 100 GB</strong> (Sanity emails automatically — confirm the recipient list includes the Academic Lead)</td></tr><tr><td style="text-align:left">Sanity API requests</td><td style="text-align:left">Manage → Usage</td><td style="text-align:left">&gt; 10k/day (should be ~0 from visitors; a spike means a caching regression)</td></tr><tr><td style="text-align:left">Document count</td><td style="text-align:left">Manage → Usage</td><td style="text-align:left">&gt; 20,000</td></tr><tr><td style="text-align:left">Vault 5xx rate</td><td style="text-align:left">Vercel</td><td style="text-align:left">&gt; 0.1% over 5 min</td></tr><tr><td style="text-align:left">Index freshness</td><td style="text-align:left"><code>/api/resources/index</code> <code>generatedAt</code></td><td style="text-align:left">&gt; 26 h old during a publish week</td></tr><tr><td style="text-align:left">Upload failure rate</td><td style="text-align:left"><code>resourceUploadBatch.failureCount</code></td><td style="text-align:left">&gt; 15% of a batch</td></tr><tr><td style="text-align:left">Webhook delivery</td><td style="text-align:left">Sanity webhook log</td><td style="text-align:left">Any non-2xx</td></tr></tbody></table>
+<h3 id="142-runbook-entries">14.2 Runbook entries</h3>
+<table><thead><tr><th style="text-align:left">Situation</th><th style="text-align:left">Action</th></tr></thead><tbody><tr><td style="text-align:left">Site shows a stale paper</td><td style="text-align:left">Check webhook log; manually <code>POST /api/webhooks/sanity</code>; confirm <code>revalidateTag</code> fired</td></tr><tr><td style="text-align:left">Bandwidth alert at 80%</td><td style="text-align:left">Confirm no proxy was accidentally added; review top downloads; prepare ADR-002 migration decision</td></tr><tr><td style="text-align:left">Malicious PDF reported</td><td style="text-align:left"><code>archiveResource</code> → delete asset → confirm CDN URL 404s (allow up to 30 days for cache, per Sanity docs)</td></tr><tr><td style="text-align:left">Publish the wrong session</td><td style="text-align:left">Archive, re-upload, republish; do <strong>not</strong> edit a published doc's <code>session</code> in place (URLs and filenames embed it)</td></tr><tr><td style="text-align:left">Sanity outage</td><td style="text-align:left">Vault stays up on cached HTML. Do not "fix" it by making pages dynamic.</td></tr></tbody></table>
+<h3 id="143-backup-and-recovery">14.3 Backup and recovery</h3>
+<ul>
+<li>Sanity datasets are versioned server-side; <code>sanity dataset export production</code> before the taxonomy migration is mandatory.</li>
+<li>The migration script is idempotent (<code>setIfMissing</code>), so a partial run is safe to repeat.</li>
+<li><code>docs/</code> holds the runbook; the vault has no local state to lose.</li>
+</ul>
+<h3 id="144-cost-governance">14.4 Cost governance</h3>
+<table><thead><tr><th style="text-align:left">Month</th><th style="text-align:right">Expected bandwidth</th><th style="text-align:right">Expected bill</th></tr></thead><tbody><tr><td style="text-align:left">Launch month</td><td style="text-align:right">20–40 GB</td><td style="text-align:right">$0</td></tr><tr><td style="text-align:left">First exam period</td><td style="text-align:right">80–140 GB</td><td style="text-align:right">$0–$12</td></tr><tr><td style="text-align:left">Steady state (year 1)</td><td style="text-align:right">30–60 GB</td><td style="text-align:right">$0</td></tr></tbody></table>
+<p>If the bill exceeds $60/month for three consecutive months, ADR-002's migration trigger fires and the decision is revisited with real data rather than fear.</p>
+<h3 id="145-takedown-procedure">14.5 Takedown procedure</h3>
+<ol>
+<li>Receive request via <code>/connect?tab=contact</code> or the fellowship email.</li>
+<li>Academic Lead verifies the claim (course, session, requesting party).</li>
+<li><code>archiveResource</code> (immediate removal from catalogue) within 48 h.</li>
+<li>Delete the file asset after 7 days, once the catalogue has revalidated.</li>
+<li>Record the action in the batch/audit trail with a one-line reason.</li>
+</ol>
+<hr/>
+<h2 id="15-test-and-acceptance-strategy">15. Test and acceptance strategy</h2>
+<p>The repo already has Playwright (<code>@playwright/test@1.64.1</code>) and <code>tests/e2e/</code>; this plan extends it rather than introducing a new harness.</p>
+<h3 id="151-unit">15.1 Unit</h3>
+<table><thead><tr><th style="text-align:left">Target</th><th style="text-align:left">Cases</th></tr></thead><tbody><tr><td style="text-align:left"><code>lib/resources/slug.ts</code></td><td style="text-align:left"><code>"CSC301"</code> / <code>"csc 301"</code> / <code>"CSC-301"</code> → <code>CSC 301</code> / <code>csc-301</code>; session <code>"2023/2024"</code> validation; rejects <code>"23/24"</code></td></tr><tr><td style="text-align:left"><code>index-builder</code></td><td style="text-align:left">3,000 synthetic entries produce a manifest + shards; haystack contains code with and without space</td></tr><tr><td style="text-align:left"><code>assets.paperDownloadUrl</code></td><td style="text-align:left">preserves the hash path; appends <code>dl</code>; handles a URL with existing query</td></tr><tr><td style="text-align:left">PDF guard</td><td style="text-align:left">accepts <code>%PDF-1.7</code>; rejects a renamed <code>.docx</code>; flags <code>/JavaScript</code></td></tr><tr><td style="text-align:left">RBAC</td><td style="text-align:left">table-driven: 6 personas × 7 permissions = 42 assertions</td></tr></tbody></table>
+<h3 id="152-integration">15.2 Integration</h3>
+<table><thead><tr><th style="text-align:left">Case</th><th style="text-align:left">Assertion</th></tr></thead><tbody><tr><td style="text-align:left"><code>approveResource</code> as Assistant</td><td style="text-align:left"><code>{ ok: false }</code>, no publish, clear message</td></tr><tr><td style="text-align:left"><code>approveResource</code> as Lead</td><td style="text-align:left">status <code>published</code>, <code>reviewedBy</code> set, tag invalidated</td></tr><tr><td style="text-align:left">Double approve</td><td style="text-align:left">idempotent, no duplicate webhook side-effects</td></tr><tr><td style="text-align:left">Upload 4.1 MB</td><td style="text-align:left">413 with the actionable message, no partial document</td></tr><tr><td style="text-align:left">Upload 3.9 MB valid PDF</td><td style="text-align:left">asset created, doc created, both linked</td></tr><tr><td style="text-align:left">Duplicate SHA-256</td><td style="text-align:left">second upload reuses the asset, warns the user</td></tr><tr><td style="text-align:left">Archive then public GET</td><td style="text-align:left">404 from the catalogue, asset still resolvable until deleted</td></tr></tbody></table>
+<h3 id="153-end-to-end-playwright">15.3 End-to-end (Playwright)</h3>
+<table><thead><tr><th style="text-align:left">Spec</th><th style="text-align:left">Flow</th></tr></thead><tbody><tr><td style="text-align:left"><code>vault-browse.spec.ts</code></td><td style="text-align:left"><code>/resources</code> → search <code>CSC 301</code> → open course → assert 4 download links with correct <code>dl</code> filenames</td></tr><tr><td style="text-align:left"><code>vault-filters.spec.ts</code></td><td style="text-align:left">Set faculty + level + session → URL reflects state → reload restores → back button restores</td></tr><tr><td style="text-align:left"><code>vault-deeplink.spec.ts</code></td><td style="text-align:left">Direct load of a department URL (cold, no client nav) renders server-side</td></tr><tr><td style="text-align:left"><code>vault-a11y.spec.ts</code></td><td style="text-align:left"><code>@axe-core/playwright</code> on hub, department and course pages: zero critical/serious</td></tr><tr><td style="text-align:left"><code>vault-admin.spec.ts</code></td><td style="text-align:left">Assist uploads 3 files → Lead approves → paper appears publicly after revalidation</td></tr><tr><td style="text-align:left"><code>vault-denied.spec.ts</code></td><td style="text-align:left">Finance role hits <code>/dashboard/resources</code> → redirected to <code>/dashboard?denied=resources</code></td></tr><tr><td style="text-align:left"><code>vault-mobile.spec.ts</code></td><td style="text-align:left">390×844: filters usable one-handed, download targets ≥ 44 px</td></tr></tbody></table>
+<h3 id="154-load-test-k6-or-artillery">15.4 Load test (k6 or Artillery)</h3>
+<pre class="code" data-lang=""><code>Stage 1:  0 → 1,000 VUs over 2 min
+Stage 2:  hold 5,000 VUs for 10 min
+Stage 3:  hold 10,000 VUs for 5 min
+Scenarios: 80% GET /resources, 15% GET /api/resources/index, 5% download (3 MB)</code></pre>
+<p>Acceptance:</p>
+<ul>
+<li>p95 TTFB <code>/resources</code> ≤ 300 ms.</li>
+<li>p99 ≤ 800 ms.</li>
+<li>0 × 5xx.</li>
+<li>Sanity API request count during the test: <strong>0</strong> (verified in Manage → Usage before/after).</li>
+<li>No Vercel function invocations attributable to the browse/download scenarios.</li>
+</ul>
+<h3 id="155-definition-of-done">15.5 Definition of done</h3>
+<ul>
+<li class="task">☐ All ADRs implemented or explicitly deferred with a recorded reason.</li>
+<li class="task">☐ 6 faculty + 36 department + ≥ 200 course pages generated at build.</li>
+<li class="task">☐ <code>sitemap.xml</code> includes every public vault route.</li>
+<li class="task">☐ axe: zero critical/serious on hub, department, course.</li>
+<li class="task">☐ Load test passes at 2× target concurrency.</li>
+<li class="task">☐ RBAC matrix verified for all six personas.</li>
+<li class="task">☐ Webhook revalidation proven end-to-end (publish in Studio → visible on site ≤ 60 s).</li>
+<li class="task">☐ Runbook and takedown SOP written.</li>
+<li class="task">☐ Bandwidth and document usage recorded as a baseline in <code>docs/</code>.</li>
+</ul>
+<hr/>
+<h2 id="16-delivery-plan">16. Delivery plan</h2>
+<p>Estimates assume one competent Next.js/Sanity developer working part-time alongside other duties. Convert at your own rate; the ordering matters more than the numbers.</p>
+<h3 id="phase-0-foundations-25-days">Phase 0 — Foundations (2.5 days)</h3>
+<table><thead><tr><th style="text-align:left">Task</th><th style="text-align:right">Est.</th></tr></thead><tbody><tr><td style="text-align:left"><code>sanity dataset export</code> backup</td><td style="text-align:right">0.25 d</td></tr><tr><td style="text-align:left">Write and run <code>migrate-faculty.mjs</code> (6 faculties + 36 refs)</td><td style="text-align:right">0.75 d</td></tr><tr><td style="text-align:left">Add <code>faculty</code>, <code>course</code>, <code>academicResource</code>, <code>resourceUploadBatch</code> schemas + register</td><td style="text-align:right">1.0 d</td></tr><tr><td style="text-align:left">Deploy Studio, verify desk structure, seed 2 sample resources by hand</td><td style="text-align:right">0.5 d</td></tr></tbody></table>
+<p><strong>Exit:</strong> a hand-created resource is visible in Studio with correct references.</p>
+<h3 id="phase-1-public-read-surface-4-days">Phase 1 — Public read surface (4 days)</h3>
+<table><thead><tr><th style="text-align:left">Task</th><th style="text-align:right">Est.</th></tr></thead><tbody><tr><td style="text-align:left"><code>app/(vault)/layout.tsx</code> + <code>/resources</code> hub</td><td style="text-align:right">1.0 d</td></tr><tr><td style="text-align:left">Faculty / department / course pages + <code>generateStaticParams</code></td><td style="text-align:right">1.0 d</td></tr><tr><td style="text-align:left"><code>index-builder</code> + <code>/api/resources/index</code> + client filtering</td><td style="text-align:right">1.0 d</td></tr><tr><td style="text-align:left">Download buttons, empty/error states, mobile pass</td><td style="text-align:right">0.75 d</td></tr><tr><td style="text-align:left">Navbar / footer / launcher links</td><td style="text-align:right">0.25 d</td></tr></tbody></table>
+<p><strong>Exit:</strong> a real, fast, public vault with ~20 hand-entered papers.</p>
+<h3 id="phase-2-admin-vault-5-days">Phase 2 — Admin vault (5 days)</h3>
+<table><thead><tr><th style="text-align:left">Task</th><th style="text-align:right">Est.</th></tr></thead><tbody><tr><td style="text-align:left">RBAC section + predicates + permission branches</td><td style="text-align:right">0.75 d</td></tr><tr><td style="text-align:left">Nav entry + page shell + 5 tab layout</td><td style="text-align:right">0.5 d</td></tr><tr><td style="text-align:left">Library table + <code>RecordSheet</code> editor</td><td style="text-align:right">1.0 d</td></tr><tr><td style="text-align:left"><code>/api/resources/upload</code> (validation, sanitise, dedupe)</td><td style="text-align:right">1.0 d</td></tr><tr><td style="text-align:left">Bulk wizard (drop → defaults → table → progress → result)</td><td style="text-align:right">1.5 d</td></tr><tr><td style="text-align:left">Review queue + approve/reject + audit fields</td><td style="text-align:right">0.75 d</td></tr></tbody></table>
+<p><strong>Exit:</strong> the Academic Team can ingest a department's papers without touching Studio.</p>
+<h3 id="phase-3-cache-invalidation-seo-25-days">Phase 3 — Cache, invalidation, SEO (2.5 days)</h3>
+<table><thead><tr><th style="text-align:left">Task</th><th style="text-align:right">Est.</th></tr></thead><tbody><tr><td style="text-align:left"><code>unstable_cache</code> + tags on catalogue and index</td><td style="text-align:right">0.5 d</td></tr><tr><td style="text-align:left"><code>/api/webhooks/sanity</code> + secret + constant-time compare</td><td style="text-align:right">0.5 d</td></tr><tr><td style="text-align:left"><code>sitemap.ts</code>, metadata, JSON-LD, canonicals</td><td style="text-align:right">0.75 d</td></tr><tr><td style="text-align:left"><code>next.config.mjs</code> headers + middleware <code>pdf</code> exclusion</td><td style="text-align:right">0.25 d</td></tr><tr><td style="text-align:left">Fix preview secret (F10)</td><td style="text-align:right">0.5 d</td></tr></tbody></table>
+<p><strong>Exit:</strong> publish-to-live ≤ 60 s, everything indexed, no anonymous Sanity reads.</p>
+<h3 id="phase-4-hardening-and-launch-3-days">Phase 4 — Hardening and launch (3 days)</h3>
+<table><thead><tr><th style="text-align:left">Task</th><th style="text-align:right">Est.</th></tr></thead><tbody><tr><td style="text-align:left">Playwright specs (7)</td><td style="text-align:right">1.25 d</td></tr><tr><td style="text-align:left">k6 load test + tuning</td><td style="text-align:right">0.5 d</td></tr><tr><td style="text-align:left">Analytics + alerts</td><td style="text-align:right">0.25 d</td></tr><tr><td style="text-align:left">Bulk-load the real corpus with the Academic Team</td><td style="text-align:right">0.75 d</td></tr><tr><td style="text-align:left">Runbook, takedown SOP, handover session</td><td style="text-align:right">0.25 d</td></tr></tbody></table>
+<p><strong>Exit:</strong> live, measured, documented.</p>
+<h3 id="total">Total</h3>
+<p><strong>≈ 17 developer-days</strong> (3.5 working weeks at 5 d/week) for Phases 0–4.</p>
+<h3 id="optional-phase-5-only-if-triggered">Optional Phase 5 (only if triggered)</h3>
+<table><thead><tr><th style="text-align:left">Item</th><th style="text-align:left">Trigger</th><th style="text-align:right">Est.</th></tr></thead><tbody><tr><td style="text-align:left">Cloudflare Worker upload proxy</td><td style="text-align:left">&gt; 5% uploads rejected for size</td><td style="text-align:right">1.5 d</td></tr><tr><td style="text-align:left">R2 storage migration</td><td style="text-align:left">ADR-002 trigger</td><td style="text-align:right">4 d</td></tr><tr><td style="text-align:left">Download counters (Upstash)</td><td style="text-align:left">Explicit product request</td><td style="text-align:right">1 d</td></tr><tr><td style="text-align:left">PDF full-text search</td><td style="text-align:left">Corpus &gt; 20k or explicit request</td><td style="text-align:right">5 d</td></tr></tbody></table>
+<h3 id="dependency-graph">Dependency graph</h3>
+<figure class="diagram">
+    <table class="gantt">
+      <thead>
+        <tr><th>Phase</th><th>Wk 1</th><th>Wk 2</th><th>Wk 3</th><th>Wk 4</th><th>Wk 5</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>0 · Backup + faculty migration</td><td class="bar">2 d</td><td></td><td></td><td></td><td></td></tr>
+        <tr><td>0 · Schemas + Studio deploy</td><td class="bar">2 d</td><td></td><td></td><td></td><td></td></tr>
+        <tr><td>1 · Vault layout + hub</td><td></td><td class="bar">2 d</td><td></td><td></td><td></td></tr>
+        <tr><td>1 · Faculty / dept / course pages</td><td></td><td class="bar">2 d</td><td></td><td></td><td></td></tr>
+        <tr><td>1 · Index + client filtering</td><td></td><td class="bar">2 d</td><td></td><td></td><td></td></tr>
+        <tr><td>2 · RBAC + dashboard shell</td><td></td><td class="bar">1 d</td><td></td><td></td><td></td></tr>
+        <tr><td>2 · Library + editor</td><td></td><td></td><td class="bar">2 d</td><td></td><td></td></tr>
+        <tr><td>2 · Upload route</td><td></td><td></td><td class="bar">1 d</td><td></td><td></td></tr>
+        <tr><td>2 · Bulk wizard</td><td></td><td></td><td class="bar">2 d</td><td></td><td></td></tr>
+        <tr><td>2 · Review queue</td><td></td><td></td><td class="bar">1 d</td><td></td><td></td></tr>
+        <tr><td>3 · Cache + webhook + SEO</td><td></td><td></td><td></td><td class="bar">3 d</td><td></td></tr>
+        <tr><td>4 · Tests + load + bulk load</td><td></td><td></td><td></td><td></td><td class="bar">3 d</td></tr>
+      </tbody>
+    </table>
+    <figcaption>Figure 5 — Indicative schedule: ≈ 17 developer-days across five part-time calendar weeks.</figcaption>
+  </figure>
+<hr/>
+<h2 id="17-risk-register">17. Risk register</h2>
+<table><thead><tr><th style="text-align:left">#</th><th style="text-align:left">Risk</th><th style="text-align:left">P</th><th style="text-align:left">I</th><th style="text-align:left">Mitigation</th><th style="text-align:left">Owner</th></tr></thead><tbody><tr><td style="text-align:left">R1</td><td style="text-align:left">Bandwidth exceeds 100 GB during first exam period</td><td style="text-align:left">Med</td><td style="text-align:left">Low</td><td style="text-align:left">$0.30/GB overage is cheap; alert at 80%; ADR-002 trigger documented</td><td style="text-align:left">Lead</td></tr><tr><td style="text-align:left">R2</td><td style="text-align:left">Document count approaches 25k</td><td style="text-align:left">Low</td><td style="text-align:left">Med</td><td style="text-align:left">ADR-003 bundle model; monitor monthly; prune <code>aiSearchCache</code></td><td style="text-align:left">Dev</td></tr><tr><td style="text-align:left">R3</td><td style="text-align:left">&gt;4 MB scans rejected by upload cap</td><td style="text-align:left">Med</td><td style="text-align:left">Med</td><td style="text-align:left">Compression guidance; Studio fallback; Phase 5 Worker</td><td style="text-align:left">Dev</td></tr><tr><td style="text-align:left">R4</td><td style="text-align:left">Assistant cannot sign in (<code>isExecutive</code> gate)</td><td style="text-align:left"><strong>Med</strong></td><td style="text-align:left"><strong>High</strong></td><td style="text-align:left"><strong>Verify with a fixture in Phase 0</strong>, before building</td><td style="text-align:left">Dev</td></tr><tr><td style="text-align:left">R5</td><td style="text-align:left">Faculty/department taxonomy drift already in data</td><td style="text-align:left">Med</td><td style="text-align:left">Med</td><td style="text-align:left">Migration aborts on unmatched strings rather than guessing; <code>facultyRef</code> required</td><td style="text-align:left">Dev</td></tr><tr><td style="text-align:left">R6</td><td style="text-align:left">Someone "fixes" the vault by adding <code>force-dynamic</code></td><td style="text-align:left">Med</td><td style="text-align:left">High</td><td style="text-align:left">Comment in the layout, a Playwright assertion on cache headers, and a line in the runbook</td><td style="text-align:left">Dev</td></tr><tr><td style="text-align:left">R7</td><td style="text-align:left">Copyright complaint</td><td style="text-align:left">Med</td><td style="text-align:left">Med</td><td style="text-align:left">Takedown SOP (§14.5), <code>archived</code> state</td><td style="text-align:left">Lead</td></tr><tr><td style="text-align:left">R8</td><td style="text-align:left">Malicious PDF from a compromised account</td><td style="text-align:left">Low</td><td style="text-align:left">High</td><td style="text-align:left">Magic bytes, token scan, review queue, <code>nosniff</code></td><td style="text-align:left">Dev</td></tr><tr><td style="text-align:left">R9</td><td style="text-align:left">Poor metadata makes search useless</td><td style="text-align:left"><strong>High</strong></td><td style="text-align:left"><strong>High</strong></td><td style="text-align:left">Filename inference, course autocomplete, review queue, coverage-gap KPI</td><td style="text-align:left">Lead</td></tr><tr><td style="text-align:left">R10</td><td style="text-align:left">Sanity schema drift (frontend types vs backend)</td><td style="text-align:left">Med</td><td style="text-align:left">Low</td><td style="text-align:left">Types are hand-maintained (<code>types/index.ts</code> already warns); add the 4 new types to the sync comment</td><td style="text-align:left">Dev</td></tr><tr><td style="text-align:left">R11</td><td style="text-align:left">No CI — regressions ship</td><td style="text-align:left">Med</td><td style="text-align:left">Med</td><td style="text-align:left">Add a GitHub Actions job running <code>next build</code> + Playwright; not strictly in scope but recommended</td><td style="text-align:left">Dev</td></tr></tbody></table>
+<p><strong>R9 is the risk that actually kills this project.</strong> A fast vault full of badly named files is worthless. The bulk wizard's inference and the review queue exist primarily to defend metadata quality, not throughput.</p>
+<hr/>
+<h2 id="18-open-decisions-for-sign-off">18. Open decisions for sign-off</h2>
+<table><thead><tr><th style="text-align:left">#</th><th style="text-align:left">Question</th><th style="text-align:left">Options</th><th style="text-align:left">Recommendation</th></tr></thead><tbody><tr><td style="text-align:left">O1</td><td style="text-align:left">Who approves a paper — Lead only, or Lead + one CSGB?</td><td style="text-align:left">Single or dual key</td><td style="text-align:left"><strong>Lead only</strong>, with CSGB able to archive. Faster, and CSGB reviews monthly.</td></tr><tr><td style="text-align:left">O2</td><td style="text-align:left">Should students be able to <em>request</em> a missing paper?</td><td style="text-align:left"><code>mailto:</code> / <code>/connect</code> form / no</td><td style="text-align:left"><strong><code>/connect?tab=contact</code> deep link</strong> — no new form, no new table.</td></tr><tr><td style="text-align:left">O3</td><td style="text-align:left">Do we publish marking schemes alongside papers?</td><td style="text-align:left">Yes / separate tab / no</td><td style="text-align:left"><strong>Yes</strong>, as <code>resourceType: 'Marking Scheme'</code>, same course page.</td></tr><tr><td style="text-align:left">O4</td><td style="text-align:left">Retention for <code>resourceUploadBatch</code></td><td style="text-align:left">Keep forever / prune at 2 y</td><td style="text-align:left"><strong>Prune at 2 years.</strong></td></tr><tr><td style="text-align:left">O5</td><td style="text-align:left">Do we expose download counts publicly?</td><td style="text-align:left">Yes / admin-only / never</td><td style="text-align:left"><strong>Never publicly.</strong> Vanity metric that invites gaming.</td></tr><tr><td style="text-align:left">O6</td><td style="text-align:left">Is <code>/resources</code> exempt from the maintenance switch?</td><td style="text-align:left">Exempt / switchable</td><td style="text-align:left"><strong>Exempt</strong> (ADR-009).</td></tr><tr><td style="text-align:left">O7</td><td style="text-align:left">Confirm the 6 faculty names match current university structure</td><td style="text-align:left">—</td><td style="text-align:left">Needs the Academic Lead's confirmation before migration.</td></tr><tr><td style="text-align:left">O8</td><td style="text-align:left">Do we seed historical sessions (pre-2019) or start from 2019/2020?</td><td style="text-align:left">All / 2019+</td><td style="text-align:left"><strong>2019/2020 onward.</strong> Older papers are rarely digitised.</td></tr></tbody></table>
+<hr/>
+<h2 id="appendix-a-environment-variables">Appendix A — Environment variables</h2>
+<p>None of these are secrets in the client; all are server-only.</p>
+<table><thead><tr><th style="text-align:left">Variable</th><th style="text-align:left">New?</th><th style="text-align:left">Purpose</th></tr></thead><tbody><tr><td style="text-align:left"><code>NEXT_PUBLIC_SANITY_PROJECT_ID</code></td><td style="text-align:left">—</td><td style="text-align:left">existing</td></tr><tr><td style="text-align:left"><code>NEXT_PUBLIC_SANITY_DATASET</code></td><td style="text-align:left">—</td><td style="text-align:left">existing</td></tr><tr><td style="text-align:left"><code>SANITY_READ_TOKEN</code></td><td style="text-align:left">—</td><td style="text-align:left">existing; used by <code>sanityCatalogClient</code></td></tr><tr><td style="text-align:left"><code>SANITY_WRITE_TOKEN</code></td><td style="text-align:left">—</td><td style="text-align:left">existing; used by upload + actions</td></tr><tr><td style="text-align:left"><code>SANITY_RESOURCE_WEBHOOK_SECRET</code></td><td style="text-align:left"><strong>new</strong></td><td style="text-align:left">≥ 32 bytes; signing key for the publish webhook</td></tr><tr><td style="text-align:left"><code>SANITY_PREVIEW_SECRET</code></td><td style="text-align:left"><strong>new</strong></td><td style="text-align:left">fixes F10</td></tr><tr><td style="text-align:left"><code>RESOURCE_UPLOAD_MAX_BYTES</code></td><td style="text-align:left"><strong>new, optional</strong></td><td style="text-align:left">default <code>4194304</code>; lets ops tighten without a deploy</td></tr><tr><td style="text-align:left"><code>UPSTASH_REDIS_REST_URL</code> / <code>_TOKEN</code></td><td style="text-align:left">optional</td><td style="text-align:left">only if download counters ship</td></tr></tbody></table>
+<hr/>
+<h2 id="appendix-b-groq-reference">Appendix B — GROQ reference</h2>
+<pre class="code" data-lang="groq"><code>-- 1. Public catalogue (index build)
+*[_type == "academicResource" &amp;&amp; status == "published" &amp;&amp; isActive == true]
+  | order(sortKey desc) { ... }        -- see §11.4
+
+-- 2. Faculty page
+*[_type == "department" &amp;&amp; facultyRef._ref == $facultyId &amp;&amp; isActive == true]
+  | order(order asc) { name, "slug": slug.current, "courseCount": count(*[_type=="course" &amp;&amp; references(^._id)]) }
+
+-- 3. Course page (all sessions for one course)
+*[_type == "academicResource" &amp;&amp; course._ref == $courseId &amp;&amp; status == "published"]
+  | order(session desc) { session, semester, resourceType, papers[]{ label, "url": file.asset-&gt;url } }
+
+-- 4. Coverage gaps (dashboard)
+*[_type == "department" &amp;&amp; isActive == true] {
+  name,
+  "courses": count(*[_type=="course" &amp;&amp; references(^._id)]),
+  "published": count(*[_type=="academicResource" &amp;&amp; references(^._id) &amp;&amp; status=="published"]),
+  "sessions": array::unique(*[_type=="academicResource" &amp;&amp; references(^._id) &amp;&amp; status=="published"].session)
+} | order(published asc)
+
+-- 5. Review queue
+*[_type == "academicResource" &amp;&amp; status == "pending_review"]
+  | order(_createdAt asc) {
+      _id, title, "code": course-&gt;code, session, semester,
+      "uploader": uploadedByName, _createdAt,
+      "papers": papers[]{ label, "bytes": file.asset-&gt;size }
+    }</code></pre>
+<hr/>
+<h2 id="appendix-c-upload-contract">Appendix C — Upload contract</h2>
+<p><strong><code>POST /api/resources/upload</code></strong></p>
+<table><thead><tr><th style="text-align:left">Part</th><th style="text-align:left">Value</th></tr></thead><tbody><tr><td style="text-align:left">Auth</td><td style="text-align:left">Clerk session + <code>resources:upload</code></td></tr><tr><td style="text-align:left">Content-Type</td><td style="text-align:left"><code>multipart/form-data</code></td></tr><tr><td style="text-align:left">Body</td><td style="text-align:left"><code>file</code> (binary), <code>batchId</code> (string, optional)</td></tr><tr><td style="text-align:left">Max size</td><td style="text-align:left">4,194,304 bytes</td></tr><tr><td style="text-align:left">Runtime</td><td style="text-align:left">Node (<code>export const runtime = 'nodejs'</code>, <code>maxDuration = 60</code>)</td></tr></tbody></table>
+<p><strong>200</strong></p>
+<pre class="code" data-lang="json"><code>{
+  "ok": true,
+  "assetId": "file-&lt;sha1&gt;-pdf",
+  "url": "https://cdn.sanity.io/files/ynnot4j0/production/&lt;sha1&gt;.pdf",
+  "bytes": 1284096,
+  "sha256": "…",
+  "pageCount": 4,
+  "duplicate": false
+}</code></pre>
+<p><strong>Errors</strong></p>
+<table><thead><tr><th style="text-align:left">Status</th><th style="text-align:left">Code</th><th style="text-align:left">Message shown</th></tr></thead><tbody><tr><td style="text-align:left">401</td><td style="text-align:left"><code>unauthenticated</code></td><td style="text-align:left">"Please sign in again."</td></tr><tr><td style="text-align:left">403</td><td style="text-align:left"><code>forbidden</code></td><td style="text-align:left">"You don't have permission to upload resources."</td></tr><tr><td style="text-align:left">413</td><td style="text-align:left"><code>too_large</code></td><td style="text-align:left">"This file is 5.2 MB. Compress it below 4 MB, or ask the Academic Lead to upload it from Studio."</td></tr><tr><td style="text-align:left">415</td><td style="text-align:left"><code>not_pdf</code></td><td style="text-align:left">"Only PDF files can be added to the vault."</td></tr><tr><td style="text-align:left">422</td><td style="text-align:left"><code>unsafe_pdf</code></td><td style="text-align:left">"This PDF contains embedded scripts and was blocked."</td></tr><tr><td style="text-align:left">429</td><td style="text-align:left"><code>rate_limited</code></td><td style="text-align:left">"Too many uploads. Try again in a few minutes."</td></tr><tr><td style="text-align:left">502</td><td style="text-align:left"><code>upstream</code></td><td style="text-align:left">"Sanity didn't accept the file. Retry, and if it persists, report it."</td></tr></tbody></table>
+<hr/>
+<h2 id="appendix-d-file-change-map">Appendix D — File-change map</h2>
+<p>Consolidated from §5.4, ordered by dependency so the implementer can work top-down.</p>
+<pre class="code" data-lang=""><code>1. eccf-backend/schemaTypes/faculty.ts                    NEW
+2. eccf-backend/schemaTypes/course.ts                     NEW
+3. eccf-backend/schemaTypes/academicResource.ts           NEW
+4. eccf-backend/schemaTypes/resourceUploadBatch.ts        NEW
+5. eccf-backend/schemaTypes/department.ts                 EDIT  (+ facultyRef)
+6. eccf-backend/schemaTypes/index.ts                      EDIT  (register 4)
+7. eccf-backend/structure.ts                              EDIT  (vault group)
+8. scripts/migrate-faculty.mjs                            NEW   (one-off)
+9. lib/sanity.ts                                          EDIT  (+ sanityCatalogClient)
+10. lib/resources/{types,queries,slug,index-builder,assets,upload-client}.ts   NEW
+11. lib/dashboard/rbac.ts                                 EDIT  (section, perms, predicates)
+12. lib/dashboard/queries.ts                              EDIT  (dashboard reads)
+13. app/api/resources/{upload,index,track}/route.ts       NEW
+14. app/api/webhooks/sanity/route.ts                      NEW
+15. app/actions/{resource-actions,resource-bulk-actions}.ts NEW
+16. app/(vault)/layout.tsx                                NEW
+17. app/(vault)/resources/**                              NEW  (4 pages + states)
+18. app/(dashboard)/dashboard/resources/**                NEW  (page + loading)
+19. components/resources/**                               NEW
+20. components/dashboard/resources/**                     NEW
+21. components/dashboard/shell/nav-items.ts               EDIT
+22. components/layout/{Navbar,Footer,TheLauncher}.tsx     EDIT
+23. app/sitemap.ts                                        NEW
+24. middleware.ts                                         EDIT  (pdf exclusion)
+25. next.config.mjs                                       EDIT  (headers)</code></pre>
+<hr/>
+<h2 id="appendix-e-glossary">Appendix E — Glossary</h2>
+<table><thead><tr><th style="text-align:left">Term</th><th style="text-align:left">Meaning</th></tr></thead><tbody><tr><td style="text-align:left"><strong>Session</strong></td><td style="text-align:left">Academic year, written <code>2023/2024</code>. The "year by year" sort key.</td></tr><tr><td style="text-align:left"><strong>Paper</strong></td><td style="text-align:left">One PDF — a single exam sitting or marking scheme.</td></tr><tr><td style="text-align:left"><strong>Resource</strong></td><td style="text-align:left">A set of papers for one course + level + session + type. The unit users see as a row.</td></tr><tr><td style="text-align:left"><strong>Level</strong></td><td style="text-align:left"><code>100</code>–<code>600</code>. Stored as a string, matching <code>worker.level</code>.</td></tr><tr><td style="text-align:left"><strong>ISR</strong></td><td style="text-align:left">Incremental Static Regeneration — pages rebuilt in the background, served from cache.</td></tr><tr><td style="text-align:left"><strong>Tag revalidation</strong></td><td style="text-align:left"><code>revalidateTag('resources')</code> invalidates every cache entry carrying that tag.</td></tr><tr><td style="text-align:left"><strong>Content Lake</strong></td><td style="text-align:left">Sanity's queryable document store (<code>api.sanity.io</code>). The thing to keep out of the request path.</td></tr><tr><td style="text-align:left"><strong>Asset CDN</strong></td><td style="text-align:left"><code>cdn.sanity.io</code>. Google-fronted, immutable, hash-addressed. The thing to put in the request path.</td></tr><tr><td style="text-align:left"><strong>Hotlink</strong></td><td style="text-align:left">Another site embedding your PDF URL, consuming your bandwidth. Accepted here.</td></tr></tbody></table>
+<hr/>
+<p><strong>End of document.</strong> Nothing in this SDD has been implemented. The next action is sign-off on §18 Open Decisions, followed by Phase 0's dataset export and faculty migration.</p>
+
+</div>
+</body>
+</html>
