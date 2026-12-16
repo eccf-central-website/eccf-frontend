@@ -554,7 +554,60 @@ const INNERTUBE_CLIENTS: Array<{
   name: string
   userAgent: string
   clientContext: Record<string, unknown>
+  thirdParty?: Record<string, unknown>
 }> = [
+  // Order matters. yt-dlp's PO Token guide documents that `tv_simply`,
+  // `android_vr` and `web_embedded` do not require attestation, while `android`
+  // and `ios` increasingly do. The low-attestation clients are tried first so a
+  // failure on one does not poison the whole fetch.
+  {
+    name: 'TVHTML5_SIMPLY_EMBEDDED_PLAYER',
+    userAgent:
+      'Mozilla/5.0 (PlayStation; PlayStation 4/12.00) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.0 Safari/605.1.15',
+    clientContext: {
+      clientName: 'TVHTML5_SIMPLY_EMBEDDED_PLAYER',
+      clientVersion: '2.0',
+      hl: 'en',
+      gl: 'US',
+    },
+  },
+  {
+    name: 'ANDROID_VR',
+    userAgent:
+      'com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12; en_US; Quest 3; Build/SQ3A.220605.009.A1) gzip',
+    clientContext: {
+      clientName: 'ANDROID_VR',
+      clientVersion: '1.60.19',
+      androidSdkVersion: 32,
+      deviceMake: 'Oculus',
+      deviceModel: 'Quest 3',
+      hl: 'en',
+      gl: 'US',
+    },
+  },
+  {
+    name: 'WEB_EMBEDDED_PLAYER',
+    userAgent: DESKTOP_CHROME_UA,
+    clientContext: {
+      clientName: 'WEB_EMBEDDED_PLAYER',
+      clientVersion: '1.20241201.01.00',
+      hl: 'en',
+      gl: 'US',
+    },
+    // The embedded player refuses requests that carry no embedder identity.
+    thirdParty: { embedUrl: 'https://www.eccffamily.org/' },
+  },
+  {
+    name: 'MWEB',
+    userAgent:
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 18_3_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.3 Mobile/15E148 Safari/604.1',
+    clientContext: {
+      clientName: 'MWEB',
+      clientVersion: '2.20241202.07.00',
+      hl: 'en',
+      gl: 'US',
+    },
+  },
   {
     name: 'ANDROID',
     userAgent: 'com.google.android.youtube/20.10.38 (Linux; U; Android 14)',
@@ -775,6 +828,85 @@ async function fetchYoutubeCaptionsViaOAuth(
 }
 
 /**
+ * Fetches captions through the Apps Script proxy configured in
+ * `YOUTUBE_CAPTION_PROXY_URL`.
+ *
+ * YouTube rejects caption requests that originate from cloud provider IP ranges,
+ * which is why the direct scraper works locally but fails on Vercel. Relaying the
+ * same fetch through a non-blocked origin is the only way to read public captions
+ * from a cloud host without OAuth.
+ */
+async function fetchYoutubeCaptionsViaProxy(
+  videoId: string
+): Promise<
+  | { ok: true; raw: string; parsed: ParsedTranscriptResult; client: string }
+  | { ok: false; configured: boolean; reason: string }
+> {
+  const proxyUrl = process.env.YOUTUBE_CAPTION_PROXY_URL?.trim()
+  const secret = process.env.YOUTUBE_CAPTION_PROXY_SECRET?.trim()
+  if (!proxyUrl || !secret) {
+    return { ok: false, configured: false, reason: 'Caption proxy is not configured.' }
+  }
+
+  try {
+    const url = new URL(proxyUrl)
+    url.searchParams.set('key', secret)
+    url.searchParams.set('videoId', videoId)
+
+    const res = await fetch(url.toString(), {
+      method: 'GET',
+      cache: 'no-store',
+      redirect: 'follow',
+      signal: AbortSignal.timeout(20_000),
+    })
+
+    if (!res.ok) {
+      return {
+        ok: false,
+        configured: true,
+        reason: `Caption proxy returned HTTP ${res.status}.`,
+      }
+    }
+
+    const payload = (await res.json().catch(() => null)) as
+      | { ok?: boolean; body?: string; client?: string; error?: string }
+      | null
+
+    if (!payload?.ok || typeof payload.body !== 'string' || !payload.body.trim()) {
+      return {
+        ok: false,
+        configured: true,
+        reason: payload?.error
+          ? `Caption proxy: ${payload.error}`
+          : 'Caption proxy returned no caption data.',
+      }
+    }
+
+    const parsed = parseCaptionTextToSegments(payload.body)
+    if (parsed.chunks.length === 0 || parsed.wordCount < MIN_TRANSCRIPT_WORDS) {
+      return {
+        ok: false,
+        configured: true,
+        reason: `Caption proxy returned only ${parsed.wordCount} words, which is too short to be a transcript.`,
+      }
+    }
+
+    return {
+      ok: true,
+      raw: payload.body,
+      parsed,
+      client: payload.client || 'proxy',
+    }
+  } catch (err) {
+    return {
+      ok: false,
+      configured: true,
+      reason: err instanceof Error ? err.message : 'Caption proxy request failed.',
+    }
+  }
+}
+
+/**
  * Lists caption tracks with the public API key. Works without OAuth, and lets the
  * dashboard separate "this video has no captions" from "we were blocked" — two
  * very different problems for the team to act on.
@@ -848,6 +980,18 @@ export async function fetchYoutubeCaptionsForVideo(
     return { ok: false, reason: oauthResult.reason }
   }
 
+  // 0b. Proxy path: relay the fetch through a non-blocked origin (Apps Script).
+  // This is the only route that works from a cloud host without OAuth.
+  const proxyResult = await fetchYoutubeCaptionsViaProxy(videoId)
+  if (proxyResult.ok) {
+    return {
+      ok: true,
+      source: 'youtube_captions',
+      raw: proxyResult.raw,
+      parsed: proxyResult.parsed,
+    }
+  }
+
   let botOrAuthReason: string | null = null
   let hadPublicTracks = false
   let restrictedTrackReason: string | null = null
@@ -863,7 +1007,10 @@ export async function fetchYoutubeCaptionsForVideo(
           'User-Agent': clientCfg.userAgent,
         },
         body: JSON.stringify({
-          context: { client: clientCfg.clientContext },
+          context: {
+            client: clientCfg.clientContext,
+            ...(clientCfg.thirdParty ? { thirdParty: clientCfg.thirdParty } : {}),
+          },
           videoId,
         }),
         signal: AbortSignal.timeout(8000),
