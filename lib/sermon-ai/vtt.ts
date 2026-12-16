@@ -832,6 +832,22 @@ export async function fetchYoutubeCaptionsForVideo(
     return { ok: false, reason: 'Invalid YouTube video ID.' }
   }
 
+  // 0. Preferred path: the official Data API as the channel owner. Public
+  // endpoints are blocked from datacenter IPs, so this is the only reliable
+  // automated route when the OAuth refresh token is configured.
+  const oauthResult = await fetchYoutubeCaptionsViaOAuth(videoId)
+  if (oauthResult.ok) {
+    return {
+      ok: true,
+      source: 'youtube_captions',
+      raw: oauthResult.raw,
+      parsed: oauthResult.parsed,
+    }
+  }
+  if (oauthResult.definitive) {
+    return { ok: false, reason: oauthResult.reason }
+  }
+
   let botOrAuthReason: string | null = null
   let hadPublicTracks = false
   let restrictedTrackReason: string | null = null
@@ -934,6 +950,17 @@ export async function fetchYoutubeCaptionsForVideo(
       reason:
         restrictedTrackReason ||
         'YouTube found captions but returned empty/restricted caption data from this server. Try uploading the .vtt/.srt file directly.',
+    }
+  }
+
+  // Separate a real content gap from an access block before reporting: the team
+  // acts differently on "no captions exist" than on "YouTube refused us".
+  const publicTracks = await listYoutubeCaptionTracks(videoId)
+  if (publicTracks.ok && publicTracks.count === 0) {
+    return {
+      ok: false,
+      reason:
+        'This video has no caption tracks on YouTube. Enable automatic captions in YouTube Studio, or upload a .vtt/.srt file.',
     }
   }
 

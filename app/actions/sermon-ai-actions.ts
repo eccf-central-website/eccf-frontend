@@ -15,6 +15,7 @@ import {
 } from '@/lib/sermon-ai/provider'
 import { clearHotFinderCache } from '@/lib/sermon-ai/rate-limit'
 import {
+  MIN_TRANSCRIPT_WORDS,
   fetchYoutubeCaptionsForVideo,
   parseCaptionTextToSegments,
   type ParsedTranscriptResult,
@@ -508,6 +509,17 @@ export async function uploadSermonCaptionFileAction(formData: FormData): Promise
     return {
       success: false,
       error: 'No readable caption cues or transcript text found in this file.',
+    }
+  }
+
+  // Reject stubs ("Subscribe to my channel") so they are never stored as a
+  // "Ready" transcript that AI search would then treat as real content.
+  if (parsed.wordCount < MIN_TRANSCRIPT_WORDS) {
+    return {
+      success: false,
+      error: `This caption file contains only ${parsed.wordCount} word${
+        parsed.wordCount === 1 ? '' : 's'
+      }, which looks like a stub rather than a sermon transcript. Upload the full captions.`,
     }
   }
 
