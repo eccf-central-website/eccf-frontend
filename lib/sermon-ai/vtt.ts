@@ -635,7 +635,8 @@ const INNERTUBE_CLIENTS: Array<{
 
 async function tryDownloadAndParseTracks(
   tracks: YoutubeCaptionTrack[],
-  userAgent: string
+  userAgent: string,
+  deadlineAt: number = Date.now() + 8000
 ): Promise<{ ok: true; raw: string; parsed: ParsedTranscriptResult } | { ok: false; hadTracks: boolean; reason?: string }> {
   const selected = selectPreferredCaptionTrack(tracks)
   if (!selected) {
@@ -654,6 +655,8 @@ async function tryDownloadAndParseTracks(
   let stubWordCount = 0
 
   for (const targetUrl of candidates) {
+    const remaining = deadlineAt - Date.now()
+    if (remaining < 150) break
     try {
       const capRes = await fetch(targetUrl.toString(), {
         method: 'GET',
@@ -661,7 +664,7 @@ async function tryDownloadAndParseTracks(
           'Accept-Language': 'en-US,en;q=0.9',
           'User-Agent': userAgent,
         },
-        signal: AbortSignal.timeout(8000),
+        signal: AbortSignal.timeout(Math.min(8000, remaining)),
         cache: 'no-store',
       })
       if (!capRes.ok) {
@@ -837,7 +840,8 @@ async function fetchYoutubeCaptionsViaOAuth(
  * from a cloud host without OAuth.
  */
 async function fetchYoutubeCaptionsViaProxy(
-  videoId: string
+  videoId: string,
+  deadlineAt: number = Date.now() + 20_000
 ): Promise<
   | { ok: true; raw: string; parsed: ParsedTranscriptResult; client: string }
   | { ok: false; configured: boolean; reason: string }
@@ -846,6 +850,11 @@ async function fetchYoutubeCaptionsViaProxy(
   const secret = process.env.YOUTUBE_CAPTION_PROXY_SECRET?.trim()
   if (!proxyUrl || !secret) {
     return { ok: false, configured: false, reason: 'Caption proxy is not configured.' }
+  }
+
+  const remaining = deadlineAt - Date.now()
+  if (remaining < 200) {
+    return { ok: false, configured: true, reason: 'Caption proxy skipped (time budget reached).' }
   }
 
   try {
@@ -857,7 +866,7 @@ async function fetchYoutubeCaptionsViaProxy(
       method: 'GET',
       cache: 'no-store',
       redirect: 'follow',
-      signal: AbortSignal.timeout(20_000),
+      signal: AbortSignal.timeout(Math.min(20_000, remaining)),
     })
 
     if (!res.ok) {
@@ -912,7 +921,8 @@ async function fetchYoutubeCaptionsViaProxy(
  * very different problems for the team to act on.
  */
 export async function listYoutubeCaptionTracks(
-  videoId: string
+  videoId: string,
+  timeoutMs: number = 8000
 ): Promise<{ ok: boolean; count: number; reason?: string }> {
   const apiKey = process.env.YOUTUBE_API_KEY
   if (!apiKey) {
@@ -930,7 +940,7 @@ export async function listYoutubeCaptionTracks(
 
     const res = await fetch(url.toString(), {
       cache: 'no-store',
-      signal: AbortSignal.timeout(8000),
+      signal: AbortSignal.timeout(Math.max(250, Math.min(8000, timeoutMs))),
     })
 
     if (!res.ok) {
@@ -948,14 +958,41 @@ export async function listYoutubeCaptionTracks(
   }
 }
 
+interface PublicCaptionAttempt {
+  ok: boolean
+  raw?: string
+  parsed?: ParsedTranscriptResult
+  botOrAuthReason?: string
+  hadTracks?: boolean
+  reason?: string
+}
+
+const DEFAULT_YOUTUBE_CAPTION_TIMEOUT_MS = 12_000
+
+function raceWithTimeout<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  return Promise.race([
+    promise.catch(() => fallback),
+    new Promise<T>((resolve) => {
+      timer = setTimeout(() => resolve(fallback), Math.max(250, ms))
+    }),
+  ]).finally(() => {
+    if (timer) clearTimeout(timer)
+  })
+}
+
 /**
  * Fetch and parse YouTube captions for a strict 11-character YouTube video ID.
- * Uses the official Data API as the channel owner when OAuth is configured, then
- * falls back to YouTube Innertube Android/iOS player APIs (avoiding web PO-token
- * empty responses on timedtext URLs), with desktop `/watch` HTML fallback.
+ *
+ * Every public route is tried concurrently under one hard deadline: YouTube
+ * blocks datacenter IPs and some Innertube clients hang until their socket
+ * timeout, so sequential attempts could burn 60+ seconds before the podcast
+ * audio fallback even starts. Returning within `timeoutMs` keeps the caption
+ * pipeline responsive.
  */
 export async function fetchYoutubeCaptionsForVideo(
-  videoId: string
+  videoId: string,
+  options: { timeoutMs?: number } = {}
 ): Promise<
   | { ok: true; source: 'youtube_captions'; raw: string; parsed: ParsedTranscriptResult }
   | { ok: false; reason: string }
@@ -964,10 +1001,21 @@ export async function fetchYoutubeCaptionsForVideo(
     return { ok: false, reason: 'Invalid YouTube video ID.' }
   }
 
+  const timeoutMs = Math.max(
+    1_000,
+    Number.isFinite(options.timeoutMs) ? Number(options.timeoutMs) : DEFAULT_YOUTUBE_CAPTION_TIMEOUT_MS
+  )
+  const deadlineAt = Date.now() + timeoutMs
+  const remainingMs = () => Math.max(0, deadlineAt - Date.now())
+
   // 0. Preferred path: the official Data API as the channel owner. Public
   // endpoints are blocked from datacenter IPs, so this is the only reliable
   // automated route when the OAuth refresh token is configured.
-  const oauthResult = await fetchYoutubeCaptionsViaOAuth(videoId)
+  const oauthResult = await raceWithTimeout(
+    fetchYoutubeCaptionsViaOAuth(videoId),
+    remainingMs(),
+    { ok: false as const, definitive: false, reason: 'YouTube OAuth timed out.' }
+  )
   if (oauthResult.ok) {
     return {
       ok: true,
@@ -980,114 +1028,44 @@ export async function fetchYoutubeCaptionsForVideo(
     return { ok: false, reason: oauthResult.reason }
   }
 
-  // 0b. Proxy path: relay the fetch through a non-blocked origin (Apps Script).
-  // This is the only route that works from a cloud host without OAuth.
-  const proxyResult = await fetchYoutubeCaptionsViaProxy(videoId)
-  if (proxyResult.ok) {
-    return {
-      ok: true,
-      source: 'youtube_captions',
-      raw: proxyResult.raw,
-      parsed: proxyResult.parsed,
-    }
-  }
+  // 1. Try the Apps Script proxy, all Innertube player clients and the watch
+  // HTML fallback together. The first success wins; the whole fan-out is
+  // bounded by the same deadline.
+  const outcomes: PublicCaptionAttempt[] = await Promise.all([
+    fetchYoutubeCaptionsViaProxy(videoId, deadlineAt).then((res): PublicCaptionAttempt =>
+      res.ok
+        ? { ok: true, raw: res.raw, parsed: res.parsed }
+        : { ok: false, reason: res.configured ? res.reason : undefined }
+    ),
+    ...INNERTUBE_CLIENTS.map((clientCfg) =>
+      attemptInnertubeClient(clientCfg, videoId, deadlineAt)
+    ),
+    attemptWatchPage(videoId, deadlineAt),
+  ])
 
   let botOrAuthReason: string | null = null
   let hadPublicTracks = false
   let restrictedTrackReason: string | null = null
+  let genericFailureReason: string | null = null
 
-  // 1. Primary path: YouTube Innertube player clients (Android / iOS)
-  for (const clientCfg of INNERTUBE_CLIENTS) {
-    try {
-      const res = await fetch('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Accept-Language': 'en-US,en;q=0.9',
-          'User-Agent': clientCfg.userAgent,
-        },
-        body: JSON.stringify({
-          context: {
-            client: clientCfg.clientContext,
-            ...(clientCfg.thirdParty ? { thirdParty: clientCfg.thirdParty } : {}),
-          },
-          videoId,
-        }),
-        signal: AbortSignal.timeout(8000),
-        cache: 'no-store',
-      })
-
-      if (!res.ok) continue
-
-      const payload = (await res.json().catch(() => null)) as InnertubePlayerResponse | null
-      if (!payload) continue
-
-      const status = payload.playabilityStatus?.status
-      if (status === 'LOGIN_REQUIRED' || status === 'ERROR') {
-        const reason = payload.playabilityStatus?.reason?.trim()
-        if (reason) botOrAuthReason = reason
-      }
-
-      const tracks = payload.captions?.playerCaptionsTracklistRenderer?.captionTracks
-      if (Array.isArray(tracks) && tracks.length > 0) {
-        const result = await tryDownloadAndParseTracks(tracks, clientCfg.userAgent)
-        if (result.ok) {
-          return {
-            ok: true,
-            source: 'youtube_captions',
-            raw: result.raw,
-            parsed: result.parsed,
-          }
-        }
-        if (result.hadTracks) {
-          hadPublicTracks = true
-          if (result.reason) restrictedTrackReason = result.reason
-        }
-      }
-    } catch {
-      // Continue cleanly to next client/fallback
-    }
-  }
-
-  // 2. Fallback: desktop watch HTML with consent bypass cookie + Chrome User-Agent
-  try {
-    const watchRes = await fetch(
-      `https://www.youtube.com/watch?v=${videoId}&hl=en&bpctr=9999999999&has_verified=1`,
-      {
-        method: 'GET',
-        headers: {
-          'Accept-Language': 'en-US,en;q=0.9',
-          'User-Agent': DESKTOP_CHROME_UA,
-          Cookie: 'CONSENT=YES+cb.20210328-17-p0.en+FX+999',
-        },
-        signal: AbortSignal.timeout(8000),
-        cache: 'no-store',
-      }
-    )
-
-    if (!watchRes.ok) {
-      return { ok: false, reason: `YouTube watch page returned HTTP ${watchRes.status}.` }
-    }
-
-    const html = await watchRes.text()
-    const tracks = extractCaptionTracksJson(html)
-    const result = await tryDownloadAndParseTracks(tracks, DESKTOP_CHROME_UA)
-    if (result.ok) {
+  for (const outcome of outcomes) {
+    if (outcome.ok && outcome.raw && outcome.parsed) {
       return {
         ok: true,
         source: 'youtube_captions',
-        raw: result.raw,
-        parsed: result.parsed,
+        raw: outcome.raw,
+        parsed: outcome.parsed,
       }
     }
-    if (result.hadTracks) {
-      hadPublicTracks = true
-      if (result.reason) restrictedTrackReason = result.reason
+    if (outcome.botOrAuthReason && !botOrAuthReason) {
+      botOrAuthReason = outcome.botOrAuthReason
     }
-  } catch (err) {
-    if (!hadPublicTracks && !botOrAuthReason) {
-      const message = err instanceof Error ? err.message : 'Caption fetch failed.'
-      return { ok: false, reason: message }
+    if (outcome.hadTracks) {
+      hadPublicTracks = true
+      if (outcome.reason && !restrictedTrackReason) restrictedTrackReason = outcome.reason
+    }
+    if (outcome.reason && !outcome.botOrAuthReason && !genericFailureReason) {
+      genericFailureReason = outcome.reason
     }
   }
 
@@ -1100,17 +1078,8 @@ export async function fetchYoutubeCaptionsForVideo(
     }
   }
 
-  // Separate a real content gap from an access block before reporting: the team
-  // acts differently on "no captions exist" than on "YouTube refused us".
-  const publicTracks = await listYoutubeCaptionTracks(videoId)
-  if (publicTracks.ok && publicTracks.count === 0) {
-    return {
-      ok: false,
-      reason:
-        'This video has no caption tracks on YouTube. Enable automatic captions in YouTube Studio, or upload a .vtt/.srt file.',
-    }
-  }
-
+  // A bot wall already proves the video exists; don't spend another request on
+  // the caption-track lookup — report the block the team needs to act on.
   if (botOrAuthReason) {
     return {
       ok: false,
@@ -1118,5 +1087,126 @@ export async function fetchYoutubeCaptionsForVideo(
     }
   }
 
-  return { ok: false, reason: 'No public YouTube captions available for this video.' }
+  // Separate a real content gap from an access block before reporting: the team
+  // acts differently on "no captions exist" than on "YouTube refused us".
+  if (remainingMs() >= 500) {
+    const publicTracks = await listYoutubeCaptionTracks(videoId, remainingMs())
+    if (publicTracks.ok && publicTracks.count === 0) {
+      return {
+        ok: false,
+        reason:
+          'This video has no caption tracks on YouTube. Enable automatic captions in YouTube Studio, or upload a .vtt/.srt file.',
+      }
+    }
+  }
+
+  return {
+    ok: false,
+    reason: genericFailureReason || 'No public YouTube captions available for this video.',
+  }
+}
+
+async function attemptInnertubeClient(
+  clientCfg: (typeof INNERTUBE_CLIENTS)[number],
+  videoId: string,
+  deadlineAt: number
+): Promise<PublicCaptionAttempt> {
+  const remaining = deadlineAt - Date.now()
+  if (remaining < 150) return { ok: false }
+  try {
+    const res = await fetch('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept-Language': 'en-US,en;q=0.9',
+        'User-Agent': clientCfg.userAgent,
+      },
+      body: JSON.stringify({
+        context: {
+          client: clientCfg.clientContext,
+          ...(clientCfg.thirdParty ? { thirdParty: clientCfg.thirdParty } : {}),
+        },
+        videoId,
+      }),
+      signal: AbortSignal.timeout(Math.min(8_000, remaining)),
+      cache: 'no-store',
+    })
+
+    if (!res.ok) return { ok: false }
+
+    const payload = (await res.json().catch(() => null)) as InnertubePlayerResponse | null
+    if (!payload) return { ok: false }
+
+    let botReason: string | undefined
+    const status = payload.playabilityStatus?.status
+    if (status === 'LOGIN_REQUIRED' || status === 'ERROR') {
+      botReason = payload.playabilityStatus?.reason?.trim() || undefined
+    }
+
+    const tracks = payload.captions?.playerCaptionsTracklistRenderer?.captionTracks
+    if (Array.isArray(tracks) && tracks.length > 0) {
+      const result = await tryDownloadAndParseTracks(tracks, clientCfg.userAgent, deadlineAt)
+      if (result.ok) {
+        return { ok: true, raw: result.raw, parsed: result.parsed }
+      }
+      if (result.hadTracks) {
+        return {
+          ok: false,
+          hadTracks: true,
+          reason: result.reason,
+          ...(botReason ? { botOrAuthReason: botReason } : {}),
+        }
+      }
+    }
+
+    return {
+      ok: false,
+      ...(botReason ? { botOrAuthReason: botReason } : {}),
+    }
+  } catch {
+    return { ok: false }
+  }
+}
+
+async function attemptWatchPage(
+  videoId: string,
+  deadlineAt: number
+): Promise<PublicCaptionAttempt> {
+  const remaining = deadlineAt - Date.now()
+  if (remaining < 200) return { ok: false }
+  try {
+    const watchRes = await fetch(
+      `https://www.youtube.com/watch?v=${videoId}&hl=en&bpctr=9999999999&has_verified=1`,
+      {
+        method: 'GET',
+        headers: {
+          'Accept-Language': 'en-US,en;q=0.9',
+          'User-Agent': DESKTOP_CHROME_UA,
+          Cookie: 'CONSENT=YES+cb.20210328-17-p0.en+FX+999',
+        },
+        signal: AbortSignal.timeout(Math.min(8_000, remaining)),
+        cache: 'no-store',
+      }
+    )
+
+    if (!watchRes.ok) {
+      return { ok: false, reason: `YouTube watch page returned HTTP ${watchRes.status}.` }
+    }
+
+    const html = await watchRes.text()
+    const tracks = extractCaptionTracksJson(html)
+    const result = await tryDownloadAndParseTracks(tracks, DESKTOP_CHROME_UA, deadlineAt)
+    if (result.ok) {
+      return { ok: true, raw: result.raw, parsed: result.parsed }
+    }
+    if (result.hadTracks) {
+      return { ok: false, hadTracks: true, reason: result.reason }
+    }
+    return { ok: false }
+  } catch (err) {
+    return {
+      ok: false,
+      reason: err instanceof Error ? err.message : 'Caption fetch failed.',
+    }
+  }
 }

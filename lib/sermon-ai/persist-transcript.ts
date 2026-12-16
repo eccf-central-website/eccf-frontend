@@ -207,7 +207,7 @@ export async function finalizeSermonTranscript(
   await sanityWriteClient
     .patch(sermon._id)
     .set(patchSet)
-    .unset(['transcriptChunkCursor', 'transcriptAudioUrl'])
+    .unset(['transcriptChunkCursor', 'transcriptChunkTotal', 'transcriptAudioUrl'])
     .commit()
 
   return {

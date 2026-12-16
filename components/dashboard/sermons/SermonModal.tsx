@@ -16,10 +16,10 @@ import {
 import { toast } from 'sonner'
 import type { SermonTranscriptSource, SermonVault } from '@/types'
 import {
-  fetchYoutubeCaptionsForSermonAction,
   removeSermonTranscriptAction,
   uploadSermonCaptionFileAction,
 } from '@/app/actions/sermon-ai-actions'
+import { runSermonTranscriptFetch } from '@/lib/sermon-ai/client-runner'
 import {
   createSermon,
   updateSermon,
@@ -67,6 +67,12 @@ function formatTranscriptSourceLabel(source?: SermonTranscriptSource): string {
   }
 }
 
+function formatChunkProgress(chunksDone?: number, totalChunks?: number): string | null {
+  if (chunksDone === undefined) return null
+  if (totalChunks && totalChunks > 0) return `${chunksDone}/${totalChunks}`
+  return `${chunksDone}`
+}
+
 export default function SermonModal({
   open,
   onOpenChange,
@@ -91,11 +97,22 @@ export default function SermonModal({
 
   // Transcript management state (edit mode only)
   const [fetchingCaptions, setFetchingCaptions] = useState(false)
+  const [fetchingProgress, setFetchingProgress] = useState<{
+    chunksDone?: number
+    totalChunks?: number
+  } | null>(null)
   const [uploadingCaptions, setUploadingCaptions] = useState(false)
   const [removingTranscript, setRemovingTranscript] = useState(false)
   const [confirmRemoveOpen, setConfirmRemoveOpen] = useState(false)
   const [selectedCaptionFile, setSelectedCaptionFile] = useState<File | null>(null)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
+  const fetchAbortRef = useRef<AbortController | null>(null)
+
+  useEffect(() => {
+    return () => {
+      fetchAbortRef.current?.abort()
+    }
+  }, [])
 
   const transcriptBusy = fetchingCaptions || uploadingCaptions || removingTranscript
 
@@ -246,12 +263,32 @@ export default function SermonModal({
 
   const handleFetchYoutubeCaptions = async () => {
     if (!sermon?._id || transcriptBusy) return
+    const controller = new AbortController()
+    fetchAbortRef.current = controller
     setFetchingCaptions(true)
+    const initialCursor = Math.max(0, Math.round(Number(sermon.transcriptChunkCursor) || 0))
+    const initialTotal = sermon.transcriptChunkTotal
+      ? Math.max(0, Math.round(Number(sermon.transcriptChunkTotal)))
+      : undefined
+    setFetchingProgress(
+      initialCursor > 0
+        ? { chunksDone: initialCursor, totalChunks: initialTotal }
+        : null
+    )
     try {
-      const res = await fetchYoutubeCaptionsForSermonAction(sermon._id)
+      const { result: res } = await runSermonTranscriptFetch(sermon._id, {
+        signal: controller.signal,
+        onProgress: ({ chunksDone, totalChunks }) => {
+          setFetchingProgress({ chunksDone, totalChunks })
+        },
+      })
+      if (controller.signal.aborted) return
       if (res.success) {
+        const fromAudio = res.transcriptSource === 'audio_transcription'
         toastSuccess(
-          `Transcript indexed (${formatCount(res.transcriptWordCount ?? 0)} words).`
+          fromAudio
+            ? `Transcribed podcast audio (${formatCount(res.transcriptWordCount ?? 0)} words).`
+            : `Transcript indexed (${formatCount(res.transcriptWordCount ?? 0)} words).`
         )
         if (res.warning) toast.info(res.warning)
         onSuccess({
@@ -261,12 +298,21 @@ export default function SermonModal({
           transcriptWordCount: res.transcriptWordCount ?? 0,
           transcriptUpdatedAt: new Date().toISOString(),
           aiThemes: res.aiThemes ?? sermon.aiThemes,
+          transcriptChunkCursor: undefined,
+          transcriptChunkTotal: undefined,
         })
       } else {
         if (res.transcriptStatus === 'unavailable' || res.transcriptStatus === 'waiting') {
           onSuccess({
             ...sermon,
             transcriptStatus: res.transcriptStatus,
+            ...(res.transcriptSource ? { transcriptSource: res.transcriptSource } : {}),
+            ...(res.chunksDone !== undefined
+              ? {
+                  transcriptChunkCursor: res.chunksDone,
+                  transcriptChunkTotal: res.totalChunks,
+                }
+              : {}),
           })
         }
         if (res.warning) {
@@ -277,9 +323,13 @@ export default function SermonModal({
         }
       }
     } catch {
-      toastError('Unexpected error while fetching YouTube captions.')
+      if (!controller.signal.aborted) {
+        toastError('Unexpected error while fetching YouTube captions.')
+      }
     } finally {
+      if (fetchAbortRef.current === controller) fetchAbortRef.current = null
       setFetchingCaptions(false)
+      setFetchingProgress(null)
     }
   }
 
@@ -357,6 +407,11 @@ export default function SermonModal({
   const transcriptWords = sermon?.transcriptWordCount ?? 0
   const hasTranscript = transcriptStatus === 'ready' || transcriptWords > 0
   const sourceLabel = formatTranscriptSourceLabel(sermon?.transcriptSource)
+  const fetchingLabel = !fetchingCaptions
+    ? 'Fetch from YouTube'
+    : fetchingProgress?.chunksDone !== undefined
+      ? `Transcribing ${formatChunkProgress(fetchingProgress.chunksDone, fetchingProgress.totalChunks) ?? fetchingProgress.chunksDone}…`
+      : 'Checking captions…'
 
   return (
     <>
@@ -743,9 +798,7 @@ export default function SermonModal({
                       ) : (
                         <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
                       )}
-                      <span>
-                        {fetchingCaptions ? 'Fetching captions…' : 'Fetch from YouTube'}
-                      </span>
+                      <span>{fetchingLabel}</span>
                     </Button>
                   )}
 

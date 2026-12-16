@@ -41,8 +41,8 @@ export interface EnrichmentOptions {
   preferred?: AiProviderPreference
   /** Epoch milliseconds after which no new audio chunk is started. */
   deadlineMs?: number
-  /** Skip the YouTube attempt (used when a rerun should go straight to audio). */
-  skipYoutube?: boolean
+  /** Hard cap for the optional YouTube caption attempt before audio fallback. */
+  youtubeTimeoutMs?: number
   /** Podcast MP3 to use when the sermon document has not stored one yet. */
   audioUrl?: string
 }
@@ -53,8 +53,11 @@ export async function enrichSermonTranscript(
 ): Promise<EnrichmentResult> {
   const preferred = options.preferred ?? 'auto'
 
-  if (!options.skipYoutube) {
-    const caption = await tryYoutubeCaptions(sermon, preferred)
+  // Resume an audio transcription directly: YouTube already failed for this
+  // sermon, and retrying it every resume burns the time budget.
+  const resumingAudio = (sermon.transcriptChunkCursor || 0) > 0
+  if (!resumingAudio) {
+    const caption = await tryYoutubeCaptions(sermon, preferred, options.youtubeTimeoutMs)
     if (caption.outcome === 'enriched') return caption
   }
 
@@ -74,14 +77,18 @@ export async function enrichSermonTranscript(
 
 export async function tryYoutubeCaptions(
   sermon: TranscriptSermon,
-  preferred: AiProviderPreference = 'auto'
+  preferred: AiProviderPreference = 'auto',
+  timeoutMs?: number
 ): Promise<EnrichmentResult> {
   const videoId = getYoutubeVideoId(sermon)
   if (!videoId) {
     return { outcome: 'skipped', reason: 'This sermon has no YouTube video.' }
   }
 
-  const caption = await fetchYoutubeCaptionsForVideo(videoId)
+  const caption = await fetchYoutubeCaptionsForVideo(
+    videoId,
+    timeoutMs ? { timeoutMs } : undefined
+  )
   if (!caption.ok) {
     return { outcome: 'unavailable', reason: caption.reason }
   }
@@ -123,7 +130,10 @@ export async function transcribeSermonFromAudio(
 
   if (cursor > 0 && accumulated.length === 0) {
     // Progress was lost; start clean rather than resume at an unknown offset.
-    await sanityWriteClient.patch(sermon._id).unset(['transcriptChunkCursor']).commit()
+    await sanityWriteClient
+      .patch(sermon._id)
+      .unset(['transcriptChunkCursor', 'transcriptChunkTotal', 'transcriptAudioUrl'])
+      .commit()
     return transcribeSermonFromAudio(
       { ...sermon, transcriptChunkCursor: 0 },
       audioUrl,
@@ -137,12 +147,13 @@ export async function transcribeSermonFromAudio(
     startChunk: cursor,
     accumulatedChunks: accumulated,
     deadlineMs: options.deadlineMs,
-    onProgress: async ({ chunks, chunksDone }) => {
+    onProgress: async ({ chunks, chunksDone, totalChunks }) => {
       await replaceSermonSegments(sermon, chunks)
       await sanityWriteClient
         .patch(sermon._id)
         .set({
           transcriptChunkCursor: chunksDone,
+          transcriptChunkTotal: totalChunks,
           transcriptAudioUrl: audioUrl,
           transcriptStatus: 'waiting',
         })
@@ -157,7 +168,7 @@ export async function transcribeSermonFromAudio(
       await deleteSermonSegmentsForSermon(sermon._id)
       await sanityWriteClient
         .patch(sermon._id)
-        .unset(['transcriptChunkCursor', 'transcriptAudioUrl'])
+        .unset(['transcriptChunkCursor', 'transcriptChunkTotal', 'transcriptAudioUrl'])
         .commit()
       return {
         outcome: 'unavailable',

@@ -14,6 +14,8 @@ import { formatDate } from '@/lib/dashboard/format'
 import { getSermonDashboardData } from '@/lib/sermon-ai/admin-data'
 
 export const dynamic = 'force-dynamic'
+// Caption fetches and audio transcription run as server actions on this route.
+export const maxDuration = 60
 
 export default async function SermonsDashboardPage() {
   // Layer 1 RBAC: Strict Access Restriction for Media Team leaders

@@ -59,6 +59,8 @@ export const ADMIN_SERMONS_QUERY = `
     transcriptSource,
     "transcriptWordCount": coalesce(transcriptWordCount, 0),
     transcriptUpdatedAt,
+    transcriptChunkCursor,
+    transcriptChunkTotal,
     "aiThemes": coalesce(aiThemes, [])[]{
       _key,
       theme,
@@ -142,6 +144,7 @@ export const SERMON_BY_ID_QUERY = `
     transcriptWordCount,
     transcriptUpdatedAt,
     transcriptChunkCursor,
+    transcriptChunkTotal,
     transcriptAudioUrl,
     aiThemes
   }

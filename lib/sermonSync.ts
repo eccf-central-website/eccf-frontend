@@ -12,9 +12,11 @@ import type { AiProviderPreference } from '@/types'
 export const DEFAULT_SPOTIFY_RSS_URL = 'https://anchor.fm/s/f24b9b94/podcast/rss'
 export const DEFAULT_YOUTUBE_RSS_URL = 'https://www.youtube.com/feeds/videos.xml?playlist_id=PLBI5gIAk9TVM'
 
+// The route has a 60s function budget. Keep the audio deadline well inside it
+// so a slow chunk is aborted and saved as partial instead of timing out (504).
 const MAX_AUTO_CAPTIONS_PER_SYNC = 1
-const AUTO_CAPTION_TIMEOUT_MS = 50_000
-const AUTO_CAPTION_DEADLINE_MS = 40_000
+const AUTO_CAPTION_TIMEOUT_MS = 45_000
+const AUTO_CAPTION_DEADLINE_MS = 30_000
 /** Retry a sermon that failed, but not on every single run. */
 const AUTO_CAPTION_RETRY_COOLDOWN_MS = 6 * 60 * 60 * 1000
 
@@ -286,7 +288,10 @@ export async function resolvePodcastAudioUrl(sermon: {
     const now = Date.now()
     if (!podcastAudioCache || now - podcastAudioCache.at > PODCAST_AUDIO_CACHE_TTL_MS) {
       const feedUrl = process.env.SPOTIFY_RSS_URL || DEFAULT_SPOTIFY_RSS_URL
-      const res = await fetch(feedUrl, { cache: 'no-store' })
+      const res = await fetch(feedUrl, {
+        cache: 'no-store',
+        signal: AbortSignal.timeout(8_000),
+      })
       if (!res.ok) return null
       const xml = await res.text()
       podcastAudioCache = { at: now, items: parseFeedXml(xml) }
@@ -458,6 +463,7 @@ async function enrichRecentSermonCaptions(
     audioUrl: audioUrl || undefined,
     preferred,
     deadlineMs: Date.now() + AUTO_CAPTION_DEADLINE_MS,
+    youtubeTimeoutMs: 5_000,
   })
 
   if (result.outcome === 'enriched') {
@@ -565,7 +571,10 @@ export async function runSermonSync() {
   const parsedYouTubeItems: FeedItem[] = []
   if (youtubeUrl) {
     try {
-      const res = await fetch(youtubeUrl, { cache: 'no-store' })
+      const res = await fetch(youtubeUrl, {
+        cache: 'no-store',
+        signal: AbortSignal.timeout(10_000),
+      })
       if (res.ok) {
         const xml = await res.text()
         const items = parseFeedXml(xml)
@@ -655,7 +664,10 @@ export async function runSermonSync() {
   // -------------------------------------------------------------------------
   if (spotifyUrl) {
     try {
-      const res = await fetch(spotifyUrl, { cache: 'no-store' })
+      const res = await fetch(spotifyUrl, {
+        cache: 'no-store',
+        signal: AbortSignal.timeout(10_000),
+      })
       if (res.ok) {
         const xml = await res.text()
         const items = parseFeedXml(xml)

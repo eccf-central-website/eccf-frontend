@@ -377,6 +377,8 @@ export interface SermonVault {
   transcriptUpdatedAt?: string
   /** Chunk cursor for an interrupted audio transcription. */
   transcriptChunkCursor?: number
+  /** Number of audio chunks in the current transcription (for progress UI). */
+  transcriptChunkTotal?: number
   /** Podcast MP3 used for audio transcription. */
   transcriptAudioUrl?: string
   /** Last time the pipeline attempted to build a transcript. */

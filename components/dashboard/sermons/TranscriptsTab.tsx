@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import {
   Calendar,
@@ -23,9 +23,10 @@ import type {
   SermonVault,
 } from '@/types'
 import {
-  fetchYoutubeCaptionsForSermonAction,
-  pollMissingCaptionsAction,
-} from '@/app/actions/sermon-ai-actions'
+  runPollMissingCaptions,
+  runSermonTranscriptFetch,
+  type PollCaptionsProgress,
+} from '@/lib/sermon-ai/client-runner'
 import { Button } from '@/components/dashboard/ui/button'
 import { DataToolbar, type ActiveFilterChip } from '@/components/dashboard/ui/data-toolbar'
 import { KpiStrip } from '@/components/dashboard/ui/kpi-strip'
@@ -71,6 +72,12 @@ function isValidIso(dateStr?: string): dateStr is string {
   return !Number.isNaN(new Date(dateStr).getTime())
 }
 
+function formatChunkProgress(chunksDone?: number, totalChunks?: number): string | null {
+  if (chunksDone === undefined) return null
+  if (totalChunks && totalChunks > 0) return `${chunksDone}/${totalChunks}`
+  return `${chunksDone}`
+}
+
 export default function TranscriptsTab({
   sermons,
   onSermonUpdated,
@@ -80,7 +87,22 @@ export default function TranscriptsTab({
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
   const [isPolling, setIsPolling] = useState(false)
+  const [pollProgress, setPollProgress] = useState<PollCaptionsProgress | null>(null)
   const [fetchingSermonId, setFetchingSermonId] = useState<string | null>(null)
+  const [fetchingProgress, setFetchingProgress] = useState<{
+    sermonId: string
+    chunksDone?: number
+    totalChunks?: number
+  } | null>(null)
+  const pollAbortRef = useRef<AbortController | null>(null)
+  const fetchAbortRef = useRef<AbortController | null>(null)
+
+  useEffect(() => {
+    return () => {
+      pollAbortRef.current?.abort()
+      fetchAbortRef.current?.abort()
+    }
+  }, [])
 
   const counts = useMemo(() => {
     let ready = 0
@@ -137,42 +159,78 @@ export default function TranscriptsTab({
   }
 
   const handlePollMissingCaptions = async () => {
-    if (isPolling) return
+    if (isPolling || fetchingSermonId) return
+    const controller = new AbortController()
+    pollAbortRef.current = controller
     setIsPolling(true)
+    setPollProgress(null)
     try {
-      const res = await pollMissingCaptionsAction()
-      if (res.success) {
-        if (res.warning) {
-          toastInfo(res.warning)
-        } else if (res.checked === 0) {
+      const summary = await runPollMissingCaptions({
+        signal: controller.signal,
+        onProgress: (progress) => setPollProgress(progress),
+      })
+      if (controller.signal.aborted) return
+      if (summary.success) {
+        if (summary.warning) {
+          toastInfo(summary.warning)
+        } else if (summary.checked === 0) {
           toastInfo('All YouTube-linked sermons already have indexed transcripts.')
         } else {
+          const parts = [`${formatCount(summary.ready)} ready`]
+          if (summary.waiting > 0) {
+            parts.push(`${formatCount(summary.waiting)} still transcribing`)
+          }
+          parts.push(`${formatCount(summary.unavailable)} unavailable`)
           toastSuccess(
-            `Checked ${formatCount(res.checked)} ${res.checked === 1 ? 'sermon' : 'sermons'} · ${formatCount(res.updated)} ready, ${formatCount(res.unavailable)} unavailable.`
+            `Checked ${formatCount(summary.checked)} ${summary.checked === 1 ? 'sermon' : 'sermons'} · ${parts.join(', ')}.`
           )
-          if (res.unavailable > 0 && res.sampleReason) {
-            toastInfo(res.sampleReason)
+          if (summary.sampleReason && (summary.unavailable > 0 || summary.waiting > 0)) {
+            toastInfo(summary.sampleReason)
           }
         }
         router.refresh()
       } else {
-        toastError(res.error || 'Failed to poll missing captions.')
+        toastError(summary.error || 'Failed to poll missing captions.')
       }
     } catch {
-      toastError('Unexpected error while checking for YouTube captions.')
+      if (!controller.signal.aborted) {
+        toastError('Unexpected error while checking for YouTube captions.')
+      }
     } finally {
+      if (pollAbortRef.current === controller) pollAbortRef.current = null
       setIsPolling(false)
+      setPollProgress(null)
     }
   }
 
   const handleFetchSingleSermon = async (sermon: SermonVault) => {
-    if (fetchingSermonId) return
+    if (fetchingSermonId || isPolling) return
+    const controller = new AbortController()
+    fetchAbortRef.current = controller
     setFetchingSermonId(sermon._id)
+    const initialCursor = Math.max(0, Math.round(Number(sermon.transcriptChunkCursor) || 0))
+    const initialTotal = sermon.transcriptChunkTotal
+      ? Math.max(0, Math.round(Number(sermon.transcriptChunkTotal)))
+      : undefined
+    setFetchingProgress(
+      initialCursor > 0
+        ? { sermonId: sermon._id, chunksDone: initialCursor, totalChunks: initialTotal }
+        : { sermonId: sermon._id }
+    )
     try {
-      const res = await fetchYoutubeCaptionsForSermonAction(sermon._id)
+      const { result: res } = await runSermonTranscriptFetch(sermon._id, {
+        signal: controller.signal,
+        onProgress: ({ chunksDone, totalChunks }) => {
+          setFetchingProgress({ sermonId: sermon._id, chunksDone, totalChunks })
+        },
+      })
+      if (controller.signal.aborted) return
       if (res.success) {
+        const fromAudio = res.transcriptSource === 'audio_transcription'
         toastSuccess(
-          `Indexed ${formatCount(res.transcriptWordCount ?? 0)} words for “${sermon.title}”.`
+          fromAudio
+            ? `Transcribed podcast audio for “${sermon.title}” (${formatCount(res.transcriptWordCount ?? 0)} words).`
+            : `Indexed ${formatCount(res.transcriptWordCount ?? 0)} words for “${sermon.title}”.`
         )
         if (res.warning) toast.info(res.warning)
         onSermonUpdated({
@@ -182,12 +240,21 @@ export default function TranscriptsTab({
           transcriptWordCount: res.transcriptWordCount ?? 0,
           transcriptUpdatedAt: new Date().toISOString(),
           aiThemes: res.aiThemes ?? sermon.aiThemes,
+          transcriptChunkCursor: undefined,
+          transcriptChunkTotal: undefined,
         })
       } else {
         if (res.transcriptStatus === 'unavailable' || res.transcriptStatus === 'waiting') {
           onSermonUpdated({
             ...sermon,
             transcriptStatus: res.transcriptStatus,
+            ...(res.transcriptSource ? { transcriptSource: res.transcriptSource } : {}),
+            ...(res.chunksDone !== undefined
+              ? {
+                  transcriptChunkCursor: res.chunksDone,
+                  transcriptChunkTotal: res.totalChunks,
+                }
+              : {}),
           })
         }
         if (res.warning) {
@@ -198,9 +265,13 @@ export default function TranscriptsTab({
         }
       }
     } catch {
-      toastError('Unexpected error while fetching YouTube captions.')
+      if (!controller.signal.aborted) {
+        toastError('Unexpected error while fetching YouTube captions.')
+      }
     } finally {
+      if (fetchAbortRef.current === controller) fetchAbortRef.current = null
       setFetchingSermonId(null)
+      setFetchingProgress(null)
     }
   }
 
@@ -228,12 +299,24 @@ export default function TranscriptsTab({
               percentage-weighted themes to improve search matching—visitors never see these
               internal weights.
             </p>
+            {isPolling &&
+              pollProgress &&
+              (pollProgress.chunksDone !== undefined || pollProgress.checked > 0) && (
+                <p
+                  aria-live="polite"
+                  className="text-[13px] leading-relaxed text-muted-foreground"
+                >
+                  {pollProgress.chunksDone !== undefined
+                    ? `Transcribing${pollProgress.activeTitle ? ` “${pollProgress.activeTitle}”` : ''} — ${pollProgress.chunksDone}${pollProgress.totalChunks ? ` of ${pollProgress.totalChunks}` : ''} part${pollProgress.chunksDone === 1 ? '' : 's'} saved…`
+                    : `Checked ${formatCount(pollProgress.checked)} ${pollProgress.checked === 1 ? 'sermon' : 'sermons'} so far…`}
+                </p>
+              )}
           </div>
 
           <Button
             type="button"
             onClick={handlePollMissingCaptions}
-            disabled={isPolling}
+            disabled={isPolling || Boolean(fetchingSermonId)}
             aria-busy={isPolling || undefined}
             className="min-h-11 shrink-0 gap-2 px-4 md:min-h-10"
           >
@@ -245,7 +328,17 @@ export default function TranscriptsTab({
             ) : (
               <RefreshCw className="h-4 w-4 shrink-0" aria-hidden="true" />
             )}
-            <span>{isPolling ? 'Checking YouTube…' : 'Check for captions now'}</span>
+            <span>
+              {isPolling
+                ? (() => {
+                    const label = formatChunkProgress(
+                      pollProgress?.chunksDone,
+                      pollProgress?.totalChunks
+                    )
+                    return label ? `Transcribing ${label}…` : 'Checking captions…'
+                  })()
+                : 'Check for captions now'}
+            </span>
           </Button>
         </div>
       </section>
@@ -411,6 +504,15 @@ export default function TranscriptsTab({
               })
             )
             const isFetchingThis = fetchingSermonId === sermon._id
+            const thisProgress =
+              isFetchingThis && fetchingProgress?.sermonId === sermon._id
+                ? formatChunkProgress(fetchingProgress.chunksDone, fetchingProgress.totalChunks)
+                : null
+            const fetchLabel = isFetchingThis
+              ? thisProgress
+                ? `Transcribing ${thisProgress}…`
+                : 'Checking captions…'
+              : 'Fetch'
             const validDate = isValidIso(sermon.datePreached)
             const isLive = sermon.isPublished !== false
 
@@ -477,7 +579,7 @@ export default function TranscriptsTab({
                           ) : (
                             <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
                           )}
-                          <span>{isFetchingThis ? 'Fetching…' : 'Fetch'}</span>
+                          <span>{fetchLabel}</span>
                         </Button>
                       )}
 

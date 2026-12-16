@@ -48,7 +48,14 @@ import type {
 
 const MAX_CAPTION_FILE_BYTES = 2 * 1024 * 1024 // 2 MB
 const POLL_MAX_SERMONS = 10
-const POLL_TIME_BUDGET_MS = 45_000
+// Server actions run on the sermons page (maxDuration 60s). These budgets keep
+// each individual call comfortably within that and return progress quickly.
+const POLL_TIME_BUDGET_MS = 28_000
+/** Do not start another sermon if less time than this remains in the poll budget. */
+const POLL_MIN_PER_SERMON_MS = 15_000
+const ACTION_YOUTUBE_TIMEOUT_MS = 4_000
+const ACTION_AUDIO_BUDGET_MS = 30_000
+const POLL_YOUTUBE_TIMEOUT_MS = 4_000
 
 const ADMIN_AI_CONFIG_DOC_QUERY = `
   coalesce(
@@ -213,7 +220,12 @@ async function getSafeSecretStatus(preferred: AiProviderPreference): Promise<AiS
 }
 
 /**
- * Fetch and index YouTube captions for a specific sermon.
+ * Fetch and index a transcript for one sermon.
+ *
+ * All network work is bounded per call so the button responds quickly and the
+ * dashboard can poll progress. When YouTube refuses captions the podcast audio
+ * is transcribed in resumable chunks; `inProgress` tells the caller to invoke
+ * this action again to continue from the stored chunk cursor.
  */
 export async function fetchYoutubeCaptionsForSermonAction(sermonId: string): Promise<{
   success: boolean
@@ -224,6 +236,9 @@ export async function fetchYoutubeCaptionsForSermonAction(sermonId: string): Pro
   aiThemes?: SermonThemeWeight[]
   error?: string
   warning?: string
+  inProgress?: boolean
+  chunksDone?: number
+  totalChunks?: number
 }> {
   const auth = await verifyMediaLeaderAuth()
   if (!auth.ok) {
@@ -261,16 +276,41 @@ export async function fetchYoutubeCaptionsForSermonAction(sermonId: string): Pro
       return { success: false, error: 'Sermon not found.' }
     }
 
+    const startCursor = Math.max(0, Math.round(Number(sermon.transcriptChunkCursor) || 0))
+    const resumingAudio = startCursor > 0 || Boolean(sermon.transcriptAudioUrl?.trim())
     const videoId = getYoutubeVideoId(sermon)
-    if (!videoId) {
-      return {
-        success: false,
-        error: 'This sermon does not have a valid YouTube video URL or ID.',
-      }
-    }
+    let captionFailureReason: string | undefined
 
-    const captionResult = await fetchYoutubeCaptionsForVideo(videoId)
-    if (!captionResult.ok) {
+    if (!resumingAudio) {
+      if (!videoId) {
+        return {
+          success: false,
+          error: 'This sermon does not have a valid YouTube video URL or ID.',
+        }
+      }
+
+      const captionResult = await fetchYoutubeCaptionsForVideo(videoId, {
+        timeoutMs: ACTION_YOUTUBE_TIMEOUT_MS,
+      })
+      if (captionResult.ok) {
+        const persisted = await replaceSermonSegmentsAndThemes(
+          sermon,
+          captionResult.parsed,
+          'youtube_captions'
+        )
+        return {
+          success: true,
+          transcriptStatus: 'ready',
+          transcriptSource: 'youtube_captions',
+          transcriptWordCount: persisted.wordCount,
+          segmentCount: persisted.segmentCount,
+          aiThemes: persisted.aiThemes,
+          inProgress: false,
+        }
+      }
+
+      captionFailureReason = captionResult.reason
+
       // A failed re-fetch is an access problem, not a reason to discard a
       // transcript we already have. Only mark "unavailable" when there is
       // nothing searchable to lose.
@@ -284,71 +324,102 @@ export async function fetchYoutubeCaptionsForSermonAction(sermonId: string): Pro
           } The existing transcript (${existingWords.toLocaleString()} words) was kept.`,
         }
       }
+    }
 
-      // YouTube refused the captions (cloud IP, bot wall, or no track). Fall back
-      // to the podcast audio published with the same episode.
-      const audioUrl = await resolvePodcastAudioUrl(sermon)
-      if (audioUrl) {
-        const audioResult = await transcribeSermonFromAudio(sermon as TranscriptSermon, audioUrl, {
-          preferred: await getConfiguredProviderPreference(),
-          deadlineMs: Date.now() + 40_000,
-        })
+    // YouTube refused captions (cloud IP, bot wall, or no track), or a previous
+    // call already saved audio chunks. Fall back to / resume the podcast audio.
+    const audioUrl =
+      resumingAudio && sermon.transcriptAudioUrl?.trim()
+        ? sermon.transcriptAudioUrl.trim()
+        : await resolvePodcastAudioUrl(sermon)
 
-        if (audioResult.outcome === 'enriched') {
-          await bumpAiSearchContentChanges()
-          revalidateSermonRoutes(sermon.slug)
-          return {
-            success: true,
-            transcriptStatus: 'ready',
-            transcriptSource: 'audio_transcription',
-            transcriptWordCount: audioResult.wordCount,
-            segmentCount: audioResult.segmentCount,
-            warning:
-              'YouTube refused the caption request, so the podcast audio was transcribed instead.',
-          }
-        }
+    if (audioUrl) {
+      const audioResult = await transcribeSermonFromAudio(sermon as TranscriptSermon, audioUrl, {
+        preferred: await getConfiguredProviderPreference(),
+        deadlineMs: Date.now() + ACTION_AUDIO_BUDGET_MS,
+      })
 
-        if (audioResult.outcome === 'partial') {
-          await bumpAiSearchContentChanges()
-          revalidateSermonRoutes(sermon.slug)
-          return {
-            success: false,
-            transcriptStatus: 'waiting',
-            warning: `Audio transcription is in progress (${audioResult.chunksDone} of ${audioResult.totalChunks} parts saved). It will continue automatically.`,
-            error: audioResult.reason,
-          }
+      if (audioResult.outcome === 'enriched') {
+        await bumpAiSearchContentChanges()
+        revalidateSermonRoutes(sermon.slug)
+        return {
+          success: true,
+          transcriptStatus: 'ready',
+          transcriptSource: 'audio_transcription',
+          transcriptWordCount: audioResult.wordCount,
+          segmentCount: audioResult.segmentCount,
+          inProgress: false,
+          chunksDone: audioResult.chunksDone,
+          totalChunks: audioResult.totalChunks,
+          ...(!resumingAudio
+            ? {
+                warning:
+                  'YouTube refused the caption request, so the podcast audio was transcribed instead.',
+              }
+            : {}),
         }
       }
 
-      try {
-        await sanityWriteClient
-          .patch(sermon._id)
-          .set({ transcriptStatus: 'unavailable' })
-          .commit()
-        revalidateSermonRoutes(sermon.slug)
-      } catch (patchErr) {
-        console.warn('[fetchYoutubeCaptionsForSermonAction] Failed to mark unavailable:', patchErr)
+      if (audioResult.outcome === 'partial') {
+        const chunksDone = audioResult.chunksDone ?? startCursor
+        const progressed = chunksDone > startCursor
+        if (progressed) {
+          await bumpAiSearchContentChanges()
+          revalidateSermonRoutes(sermon.slug)
+        }
+        return {
+          success: false,
+          transcriptStatus: 'waiting',
+          transcriptSource: 'audio_transcription',
+          ...(progressed
+            ? {
+                warning: `Transcribing podcast audio (${chunksDone} of ${
+                  audioResult.totalChunks ?? '?'
+                } parts saved)…`,
+              }
+            : {}),
+          error: audioResult.reason,
+          inProgress: progressed,
+          chunksDone,
+          totalChunks: audioResult.totalChunks,
+        }
+      }
+
+      if ((sermon.transcriptWordCount || 0) < MIN_TRANSCRIPT_WORDS) {
+        try {
+          await sanityWriteClient
+            .patch(sermon._id)
+            .set({ transcriptStatus: 'unavailable' })
+            .commit()
+          revalidateSermonRoutes(sermon.slug)
+        } catch (patchErr) {
+          console.warn('[fetchYoutubeCaptionsForSermonAction] Failed to mark unavailable:', patchErr)
+        }
       }
 
       return {
         success: false,
         transcriptStatus: 'unavailable',
-        error: captionResult.reason || 'YouTube captions are not available for this video.',
+        error: audioResult.reason || captionFailureReason || 'Podcast audio could not be transcribed.',
       }
     }
-    const persisted = await replaceSermonSegmentsAndThemes(
-      sermon,
-      captionResult.parsed,
-      'youtube_captions'
-    )
+
+    try {
+      await sanityWriteClient
+        .patch(sermon._id)
+        .set({ transcriptStatus: 'unavailable' })
+        .commit()
+      revalidateSermonRoutes(sermon.slug)
+    } catch (patchErr) {
+      console.warn('[fetchYoutubeCaptionsForSermonAction] Failed to mark unavailable:', patchErr)
+    }
 
     return {
-      success: true,
-      transcriptStatus: 'ready',
-      transcriptSource: 'youtube_captions',
-      transcriptWordCount: persisted.wordCount,
-      segmentCount: persisted.segmentCount,
-      aiThemes: persisted.aiThemes,
+      success: false,
+      transcriptStatus: 'unavailable',
+      error:
+        captionFailureReason ||
+        'YouTube captions are not available for this video and no podcast audio was found.',
     }
   } catch (err) {
     console.error('[fetchYoutubeCaptionsForSermonAction] Failed:', err)
@@ -367,6 +438,10 @@ export async function fetchYoutubeCaptionsForSermonAction(sermonId: string): Pro
       error: err instanceof Error ? err.message : 'Failed to fetch YouTube captions.',
     }
   }
+}
+
+function normalizeTranscriptStatus(value?: string): SermonTranscriptStatus {
+  return value === 'ready' || value === 'unavailable' ? value : 'waiting'
 }
 
 /**
@@ -571,20 +646,42 @@ export async function removeSermonTranscriptAction(sermonId: string): Promise<{
 }
 
 /**
- * Poll YouTube captions for up to 10 sermons that have a YouTube video ID and lack a ready transcript.
+ * Poll YouTube captions / podcast audio for up to 10 sermons that have a
+ * YouTube video ID and lack a ready transcript.
+ *
+ * Each call is time-bounded and resumable. When an audio transcription saves
+ * new chunks, `hasMore` is true and the caller should invoke this action again
+ * to continue from the stored chunk cursor instead of starting over.
  */
 export async function pollMissingCaptionsAction(): Promise<{
   success: boolean
   checked: number
   updated: number
   unavailable: number
+  hasMore?: boolean
+  checkedIds: string[]
+  readyIds: string[]
+  unavailableIds: string[]
+  activeSermonId?: string
+  activeTitle?: string
+  chunksDone?: number
+  totalChunks?: number
   sampleReason?: string
   error?: string
   warning?: string
 }> {
   const auth = await verifyMediaLeaderAuth()
   if (!auth.ok) {
-    return { success: false, checked: 0, updated: 0, unavailable: 0, error: auth.error }
+    return {
+      success: false,
+      checked: 0,
+      updated: 0,
+      unavailable: 0,
+      checkedIds: [],
+      readyIds: [],
+      unavailableIds: [],
+      error: auth.error,
+    }
   }
 
   if (isMockMode()) {
@@ -593,13 +690,17 @@ export async function pollMissingCaptionsAction(): Promise<{
       checked: 0,
       updated: 0,
       unavailable: 0,
+      checkedIds: [],
+      readyIds: [],
+      unavailableIds: [],
+      hasMore: false,
       warning: 'Dev mock mode: Caption polling skipped.',
     }
   }
 
   try {
     const candidates = await getReadClient().fetch<SermonVault[]>(
-      `*[_type == "sermonVault" && ((defined(youtubeVideoId) && youtubeVideoId != "") || (defined(youtubeUrl) && youtubeUrl != "")) && coalesce(transcriptStatus, "waiting") != "ready"] | order(select(coalesce(transcriptStatus, "waiting") == "waiting" => 0, 1) asc, datePreached desc)[0...${POLL_MAX_SERMONS}] {
+      `*[_type == "sermonVault" && ((defined(youtubeVideoId) && youtubeVideoId != "") || (defined(youtubeUrl) && youtubeUrl != "")) && coalesce(transcriptStatus, "waiting") != "ready"] | order(select(coalesce(transcriptChunkCursor, 0) > 0 => 0, coalesce(transcriptStatus, "waiting") == "waiting" => 1, 2) asc, datePreached desc)[0...${POLL_MAX_SERMONS}] {
         _id,
         _type,
         title,
@@ -623,66 +724,116 @@ export async function pollMissingCaptionsAction(): Promise<{
     )
 
     const sermons = Array.isArray(candidates) ? candidates : []
-    let checked = 0
+    const checkedIds: string[] = []
+    const readyIds: string[] = []
+    const unavailableIds: string[] = []
     let updated = 0
-    let unavailable = 0
     let sampleReason: string | undefined
+    let activeSermonId: string | undefined
+    let activeTitle: string | undefined
+    let chunksDone: number | undefined
+    let totalChunks: number | undefined
+    let hasMore = false
     const startedAt = Date.now()
+    const callDeadline = startedAt + POLL_TIME_BUDGET_MS
     const preferred = await getConfiguredProviderPreference()
 
-    for (const sermon of sermons) {
-      if (Date.now() - startedAt > POLL_TIME_BUDGET_MS) {
+    for (let index = 0; index < sermons.length; index += 1) {
+      if (callDeadline - Date.now() < POLL_MIN_PER_SERMON_MS) {
+        const waitingLeft = sermons
+          .slice(index)
+          .some((s) => normalizeTranscriptStatus(s.transcriptStatus) === 'waiting')
+        if (waitingLeft) hasMore = true
         break
       }
 
+      const sermon = sermons[index]
       const videoId = getYoutubeVideoId(sermon)
       if (!videoId) continue
 
-      checked += 1
+      checkedIds.push(sermon._id)
+      const startCursor = Math.max(0, Math.round(Number(sermon.transcriptChunkCursor) || 0))
+      const resumingAudio =
+        startCursor > 0 || Boolean(sermon.transcriptAudioUrl?.trim())
       try {
-        // Captions first, then the podcast audio for the same episode. The
-        // audio path saves progress per chunk, so a long sermon can finish
-        // across several polling runs without starting over.
-        const audioUrl = await resolvePodcastAudioUrl(sermon)
+        // Captions first, then the podcast audio for the same episode. While
+        // resuming saved chunks the YouTube attempt is skipped entirely. The
+        // audio path saves progress per chunk, so a long sermon finishes
+        // across several bounded polling calls without starting over.
+        const audioUrl =
+          resumingAudio && sermon.transcriptAudioUrl?.trim()
+            ? sermon.transcriptAudioUrl.trim()
+            : await resolvePodcastAudioUrl(sermon)
         const result = await enrichSermonTranscript(sermon as TranscriptSermon, {
           audioUrl: audioUrl || undefined,
           preferred,
-          deadlineMs: Date.now() + 30_000,
+          deadlineMs: callDeadline,
+          youtubeTimeoutMs: POLL_YOUTUBE_TIMEOUT_MS,
         })
 
         if (result.outcome === 'enriched') {
+          readyIds.push(sermon._id)
           updated += 1
         } else if (result.outcome === 'partial') {
-          updated += 1
-          if (!sampleReason) sampleReason = result.reason
+          const done = Math.max(0, Math.round(Number(result.chunksDone) || 0))
+          const total = result.totalChunks
+          const progressed = done > startCursor
+          activeSermonId = sermon._id
+          activeTitle = sermon.title
+          chunksDone = done
+          totalChunks = total
+          if (!sampleReason && result.reason) sampleReason = result.reason
+
+          if (progressed) {
+            updated += 1
+            // New chunks are stored; keep going on this sermon next call
+            // rather than retrying YouTube or moving on.
+            hasMore = total === undefined || done < total
+            break
+          }
+
+          // Transient failure (timeout / rate limit) that saved nothing new.
+          // Stop automatic retries here; the stored cursor is preserved.
+          break
         } else {
           if (!sampleReason && result.reason) sampleReason = result.reason
-          if (sermon.transcriptStatus !== 'unavailable' && !(sermon.transcriptWordCount || 0)) {
+          if (
+            normalizeTranscriptStatus(sermon.transcriptStatus) !== 'unavailable' &&
+            !(sermon.transcriptWordCount || 0)
+          ) {
             await sanityWriteClient
               .patch(sermon._id)
               .set({ transcriptStatus: 'unavailable' })
               .commit()
           }
-          unavailable += 1
+          unavailableIds.push(sermon._id)
         }
       } catch (itemErr) {
         console.warn(`[pollMissingCaptionsAction] Failed polling sermon ${sermon._id}:`, itemErr)
         if (!sampleReason && itemErr instanceof Error) {
           sampleReason = itemErr.message
         }
-        unavailable += 1
+        unavailableIds.push(sermon._id)
       }
     }
 
-    if (updated > 0 || unavailable > 0) {
+    if (updated > 0 || unavailableIds.length > 0) {
       revalidateSermonRoutes()
     }
 
     return {
       success: true,
-      checked,
+      checked: checkedIds.length,
       updated,
-      unavailable,
+      unavailable: unavailableIds.length,
+      hasMore,
+      checkedIds,
+      readyIds,
+      unavailableIds,
+      ...(activeSermonId ? { activeSermonId } : {}),
+      ...(activeTitle ? { activeTitle } : {}),
+      ...(chunksDone !== undefined ? { chunksDone } : {}),
+      ...(totalChunks !== undefined ? { totalChunks } : {}),
       ...(sampleReason ? { sampleReason } : {}),
     }
   } catch (err) {
@@ -693,6 +844,10 @@ export async function pollMissingCaptionsAction(): Promise<{
         checked: 0,
         updated: 0,
         unavailable: 0,
+        checkedIds: [],
+        readyIds: [],
+        unavailableIds: [],
+        hasMore: false,
         warning: 'Dev mock mode: SANITY_WRITE_TOKEN is not configured.',
       }
     }
@@ -701,6 +856,9 @@ export async function pollMissingCaptionsAction(): Promise<{
       checked: 0,
       updated: 0,
       unavailable: 0,
+      checkedIds: [],
+      readyIds: [],
+      unavailableIds: [],
       error: err instanceof Error ? err.message : 'Failed to poll missing captions.',
     }
   }

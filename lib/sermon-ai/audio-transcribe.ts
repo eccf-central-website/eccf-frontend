@@ -36,6 +36,8 @@ const PREVIEW_MAX_CHARS = 3500
 const PROBE_TIMEOUT_MS = 15_000
 const RANGE_TIMEOUT_MS = 60_000
 const TRANSCRIBE_TIMEOUT_MS = 50_000
+/** Below this much remaining budget a new chunk is not started. */
+const MIN_CHUNK_BUDGET_MS = 8_000
 
 /** Word timings are grouped into caption-sized cues before being chunked. */
 const MAX_CUE_SECONDS = 12
@@ -245,37 +247,59 @@ export async function transcribeSermonAudio(
   let lastError = ''
 
   for (let index = startChunk; index < plan.length; index += 1) {
-    const isFirstChunkOfWork = index === startChunk
-    if (!isFirstChunkOfWork && options.deadlineMs && Date.now() >= options.deadlineMs) {
-      return {
-        status: 'partial',
-        chunksDone,
-        totalChunks: plan.length,
-        reason: 'Time budget reached; continuing on the next run.',
+    // Never start a chunk that cannot finish inside the caller's time budget:
+    // a serverless function killed mid-request loses the whole run.
+    if (options.deadlineMs) {
+      const remainingMs = options.deadlineMs - Date.now()
+      if (remainingMs <= 0 || remainingMs < MIN_CHUNK_BUDGET_MS) {
+        return {
+          status: 'partial',
+          chunksDone,
+          totalChunks: plan.length,
+          reason: 'Time budget reached; continuing on the next run.',
+        }
       }
     }
 
+    // Abort the provider request when the budget runs out so the function
+    // returns a resumable partial result instead of being killed by the host.
+    const chunkTimeoutMs = options.deadlineMs
+      ? Math.max(
+          1_000,
+          Math.min(TRANSCRIBE_TIMEOUT_MS, options.deadlineMs - Date.now())
+        )
+      : TRANSCRIBE_TIMEOUT_MS
+
     try {
       const chunk = plan[index]
-      const bytes = await fetchAudioRange(audioUrl, chunk.startByte, chunk.endByte)
+      const bytes = await fetchAudioRange(audioUrl, chunk.startByte, chunk.endByte, chunkTimeoutMs)
       const pieces = await transcribeAudioBuffer(
         bytes,
         source.contentType,
         credentials,
         chunk.offsetSeconds,
-        chunk.chunkSeconds
+        chunk.chunkSeconds,
+        chunkTimeoutMs
       )
       accumulated = mergeChunks(accumulated, pieces)
       chunksDone = index + 1
+      // Re-index before persisting. Each provider call numbers its own chunks
+      // from 0, so saving raw pieces would overwrite earlier segment documents
+      // and silently drop everything except the last chunk from the transcript.
+      const normalized = buildTranscriptResult(accumulated)
+      accumulated = normalized.chunks
       await options.onProgress?.({
-        chunks: accumulated,
+        chunks: normalized.chunks,
         chunksDone,
         totalChunks: plan.length,
       })
     } catch (err) {
       lastError = err instanceof Error ? err.message : 'Audio transcription failed.'
+      // Timeouts and network failures are transient; only a definite HTTP 4xx
+      // rejection (bad key, unsupported model) should leave the retry queue.
+      const isHttpRejection = err instanceof ProviderHttpError
       const retryable =
-        err instanceof ProviderHttpError && (err.status === 429 || err.status >= 500)
+        !isHttpRejection || err.status === 429 || err.status >= 500
 
       return {
         status: retryable ? 'partial' : 'failed',
@@ -294,12 +318,17 @@ export async function transcribeSermonAudio(
   }
 }
 
-async function fetchAudioRange(audioUrl: string, startByte: number, endByte: number): Promise<Buffer> {
+async function fetchAudioRange(
+  audioUrl: string,
+  startByte: number,
+  endByte: number,
+  timeoutMs: number = RANGE_TIMEOUT_MS
+): Promise<Buffer> {
   const res = await fetch(audioUrl, {
     headers: { Range: `bytes=${startByte}-${endByte}` },
     redirect: 'follow',
     cache: 'no-store',
-    signal: AbortSignal.timeout(RANGE_TIMEOUT_MS),
+    signal: AbortSignal.timeout(Math.min(RANGE_TIMEOUT_MS, timeoutMs)),
   })
 
   if (!res.ok && res.status !== 206) {
@@ -323,7 +352,8 @@ async function transcribeAudioBuffer(
   contentType: string,
   credentials: { provider: 'gemini' | 'openai'; apiKey: string },
   offsetSeconds: number,
-  chunkSeconds: number
+  chunkSeconds: number,
+  timeoutMs: number
 ): Promise<ParsedTranscriptChunk[]> {
   if (credentials.provider === 'gemini') {
     return transcribeWithGemini(
@@ -331,10 +361,11 @@ async function transcribeAudioBuffer(
       contentType,
       credentials.apiKey,
       offsetSeconds,
-      chunkSeconds
+      chunkSeconds,
+      timeoutMs
     )
   }
-  return transcribeWithOpenAi(audio, contentType, credentials.apiKey, offsetSeconds)
+  return transcribeWithOpenAi(audio, contentType, credentials.apiKey, offsetSeconds, timeoutMs)
 }
 
 interface TranscriptionWord {
@@ -366,7 +397,8 @@ async function transcribeWithGemini(
   contentType: string,
   apiKey: string,
   offsetSeconds: number,
-  chunkSeconds: number
+  chunkSeconds: number,
+  timeoutMs: number
 ): Promise<ParsedTranscriptChunk[]> {
   const model = getGeminiTranscribeModel()
   const res = await fetch(geminiGenerateContentUrl(model), {
@@ -376,7 +408,7 @@ async function transcribeWithGemini(
       'x-goog-api-key': apiKey,
     },
     cache: 'no-store',
-    signal: AbortSignal.timeout(TRANSCRIBE_TIMEOUT_MS),
+    signal: AbortSignal.timeout(timeoutMs),
     body: JSON.stringify({
       contents: [
         {
@@ -522,7 +554,8 @@ async function transcribeWithOpenAi(
   audio: Buffer,
   contentType: string,
   apiKey: string,
-  offsetSeconds: number
+  offsetSeconds: number,
+  timeoutMs: number = TRANSCRIBE_TIMEOUT_MS
 ): Promise<ParsedTranscriptChunk[]> {
   const form = new FormData()
   form.append('file', new Blob([new Uint8Array(audio)], { type: contentType }), 'sermon-chunk.mp3')
@@ -534,7 +567,7 @@ async function transcribeWithOpenAi(
     method: 'POST',
     headers: { authorization: `Bearer ${apiKey}` },
     cache: 'no-store',
-    signal: AbortSignal.timeout(TRANSCRIBE_TIMEOUT_MS),
+    signal: AbortSignal.timeout(timeoutMs),
     body: form,
   })
 
