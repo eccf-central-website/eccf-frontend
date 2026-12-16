@@ -2,6 +2,7 @@ import 'server-only'
 
 import { formatTimestamp } from '@/lib/sermonUtils'
 import { resolveAiCredentials } from '@/lib/sermon-ai/provider'
+import { geminiGenerateContentUrl, getGeminiTranscribeModel } from '@/lib/sermon-ai/gemini'
 import {
   parseCaptionTextToSegments,
   type ParsedTranscriptChunk,
@@ -22,14 +23,12 @@ import type { AiProviderPreference } from '@/types'
  * keeps every provider request under its size limit without needing ffmpeg.
  */
 
-const GEMINI_ENDPOINT =
-  'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent'
 const OPENAI_TRANSCRIBE_ENDPOINT = 'https://api.openai.com/v1/audio/transcriptions'
 
 /** Aim for ~10 minutes of audio per request, which keeps each provider call
  * comfortably inside the serverless function budget. */
 const TARGET_CHUNK_SECONDS = 600
-const MAX_CHUNK_BYTES = 9 * 1024 * 1024
+const MAX_CHUNK_BYTES = 6 * 1024 * 1024
 const MIN_CHUNK_BYTES = 512 * 1024
 const DEFAULT_BYTES_PER_SECOND = 48_000 / 8
 const PREVIEW_MAX_CHARS = 3500
@@ -38,21 +37,17 @@ const PROBE_TIMEOUT_MS = 15_000
 const RANGE_TIMEOUT_MS = 60_000
 const TRANSCRIBE_TIMEOUT_MS = 50_000
 
-const VTT_PROMPT = `Transcribe the speech in this audio file verbatim as WebVTT subtitles.
-
-Rules:
-- Return only the WebVTT file. The first line must be exactly: WEBVTT
-- Include at least one cue every 5 to 15 seconds of audio.
-- Timestamps must start at 00:00.000 and increase in order, matching the audio.
-- Write the spoken words exactly as heard. Do not translate, summarise, correct grammar, or add commentary.
-- Write [inaudible] for speech that cannot be understood.
-- Never add scene descriptions, speaker notes, or metadata.`
+/** Word timings are grouped into caption-sized cues before being chunked. */
+const MAX_CUE_SECONDS = 12
+const MIN_CUE_WORDS = 6
 
 export interface AudioChunkPlanItem {
   index: number
   startByte: number
   endByte: number
   offsetSeconds: number
+  /** Length of this chunk in seconds, used when a provider omits timings. */
+  chunkSeconds: number
 }
 
 export interface AudioSourceInfo {
@@ -161,17 +156,26 @@ export function planAudioChunks(contentLength: number, durationSeconds?: number)
     MAX_CHUNK_BYTES
   )
 
-  const total = Math.max(1, Math.ceil(contentLength / targetBytes))
+  // Round rather than ceil so the final chunk is not a tiny leftover slice
+  // (ceil(6.0000006) produced a 7th request for 2 bytes), but never round
+  // below the number of chunks needed to stay under MAX_CHUNK_BYTES.
+  const total = Math.max(
+    Math.round(contentLength / targetBytes),
+    Math.ceil(contentLength / MAX_CHUNK_BYTES),
+    1
+  )
+  const evenBytes = Math.min(MAX_CHUNK_BYTES, Math.ceil(contentLength / total))
   const plan: AudioChunkPlanItem[] = []
 
   for (let index = 0; index < total; index += 1) {
-    const startByte = index * targetBytes
-    const endByte = Math.min(contentLength - 1, startByte + targetBytes - 1)
+    const startByte = index * evenBytes
+    const endByte = Math.min(contentLength - 1, startByte + evenBytes - 1)
     plan.push({
       index,
       startByte,
       endByte,
       offsetSeconds: (startByte / contentLength) * safeDuration,
+      chunkSeconds: ((endByte - startByte + 1) / contentLength) * safeDuration,
     })
   }
 
@@ -254,7 +258,13 @@ export async function transcribeSermonAudio(
     try {
       const chunk = plan[index]
       const bytes = await fetchAudioRange(audioUrl, chunk.startByte, chunk.endByte)
-      const pieces = await transcribeAudioBuffer(bytes, source.contentType, credentials, chunk.offsetSeconds)
+      const pieces = await transcribeAudioBuffer(
+        bytes,
+        source.contentType,
+        credentials,
+        chunk.offsetSeconds,
+        chunk.chunkSeconds
+      )
       accumulated = mergeChunks(accumulated, pieces)
       chunksDone = index + 1
       await options.onProgress?.({
@@ -312,21 +322,54 @@ async function transcribeAudioBuffer(
   audio: Buffer,
   contentType: string,
   credentials: { provider: 'gemini' | 'openai'; apiKey: string },
-  offsetSeconds: number
+  offsetSeconds: number,
+  chunkSeconds: number
 ): Promise<ParsedTranscriptChunk[]> {
   if (credentials.provider === 'gemini') {
-    return transcribeWithGemini(audio, contentType, credentials.apiKey, offsetSeconds)
+    return transcribeWithGemini(
+      audio,
+      contentType,
+      credentials.apiKey,
+      offsetSeconds,
+      chunkSeconds
+    )
   }
   return transcribeWithOpenAi(audio, contentType, credentials.apiKey, offsetSeconds)
+}
+
+interface TranscriptionWord {
+  text: string
+  startSeconds: number
+  endSeconds: number
+}
+
+interface TranscriptionCue {
+  startSeconds: number
+  endSeconds: number
+  lines: string[]
+}
+
+interface GeminiTranscriptionPart {
+  audioTranscription?: {
+    text?: string
+    words?: Array<{ word?: string; startOffset?: string; endOffset?: string }>
+  }
+}
+
+interface GeminiTranscriptionPayload {
+  candidates?: Array<{ content?: { parts?: GeminiTranscriptionPart[] } }>
+  promptFeedback?: { blockReason?: string }
 }
 
 async function transcribeWithGemini(
   audio: Buffer,
   contentType: string,
   apiKey: string,
-  offsetSeconds: number
+  offsetSeconds: number,
+  chunkSeconds: number
 ): Promise<ParsedTranscriptChunk[]> {
-  const res = await fetch(GEMINI_ENDPOINT, {
+  const model = getGeminiTranscribeModel()
+  const res = await fetch(geminiGenerateContentUrl(model), {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
@@ -335,56 +378,144 @@ async function transcribeWithGemini(
     cache: 'no-store',
     signal: AbortSignal.timeout(TRANSCRIBE_TIMEOUT_MS),
     body: JSON.stringify({
-      generationConfig: {
-        temperature: 0,
-        maxOutputTokens: 65536,
-        // Transcription is mechanical; thinking only adds latency and can eat
-        // the output budget before the subtitles are finished.
-        thinkingConfig: { thinkingBudget: 0 },
-      },
       contents: [
         {
           role: 'user',
           parts: [
-            { inline_data: { mime_type: contentType, data: audio.toString('base64') } },
-            { text: VTT_PROMPT },
+            {
+              inlineData: {
+                mimeType: contentType,
+                data: audio.toString('base64'),
+              },
+            },
           ],
         },
       ],
+      generationConfig: {
+        // Dedicated speech-to-text model: no prompt and no thinking budget,
+        // plus word timings so each saved segment deep-links into playback.
+        audioTranscriptionConfig: {
+          languageCodes: ['en-US'],
+          wordTimestamp: true,
+        },
+      },
     }),
   })
 
   if (!res.ok) {
-    throw new ProviderHttpError(res.status, await describeHttpFailure(res))
+    throw new ProviderHttpError(res.status, await describeTranscriptionFailure(res, model))
   }
 
-  const payload = (await res.json().catch(() => null)) as
-    | {
-        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>
-        promptFeedback?: { blockReason?: string }
-      }
-    | null
+  const payload = (await res.json().catch(() => null)) as GeminiTranscriptionPayload | null
 
   if (payload?.promptFeedback?.blockReason) {
     throw new Error(`Gemini refused the audio (${payload.promptFeedback.blockReason}).`)
   }
 
-  const text =
-    payload?.candidates?.[0]?.content?.parts
-      ?.map((part) => part.text || '')
-      .join('')
-      .trim() || ''
+  const parts = payload?.candidates?.[0]?.content?.parts
+  const words = collectTranscriptionWords(parts)
+  const text = (parts ?? [])
+    .map((part) => part.audioTranscription?.text || '')
+    .join(' ')
+    .replace(/\s+/g, ' ')
+    .trim()
 
-  if (!text) {
+  if (words.length === 0 && !text) {
     throw new ProviderHttpError(502, 'Gemini returned an empty transcription.')
   }
 
-  const vtt = extractWebVtt(text)
-  if (!vtt) {
-    throw new ProviderHttpError(502, 'Gemini did not return WebVTT subtitles.')
+  const cues =
+    words.length > 0 ? groupWordsIntoCues(words) : distributeTextIntoCues(text, chunkSeconds)
+  if (cues.length === 0) {
+    throw new ProviderHttpError(502, 'Gemini returned no usable transcript text.')
   }
 
-  return shiftChunks(parseCaptionTextToSegments(vtt).chunks, offsetSeconds)
+  return shiftCuesToChunks(cues, offsetSeconds)
+}
+
+function collectTranscriptionWords(parts?: GeminiTranscriptionPart[]): TranscriptionWord[] {
+  const words: TranscriptionWord[] = []
+  for (const part of parts ?? []) {
+    for (const word of part.audioTranscription?.words ?? []) {
+      const text = (word.word || '').trim()
+      const startSeconds = parseOffsetSeconds(word.startOffset)
+      const endSeconds = parseOffsetSeconds(word.endOffset)
+      if (!text || startSeconds === null || endSeconds === null) continue
+      words.push({
+        text,
+        startSeconds,
+        endSeconds: Math.max(startSeconds, endSeconds),
+      })
+    }
+  }
+  return words.sort((a, b) => a.startSeconds - b.startSeconds)
+}
+
+/** Reads Gemini offsets such as "12.340s" (the API always appends the unit). */
+function parseOffsetSeconds(value?: string): number | null {
+  if (!value) return null
+  const match = value.trim().match(/^(\d+(?:\.\d+)?)\s*s?$/i)
+  if (!match) return null
+  const seconds = Number(match[1])
+  return Number.isFinite(seconds) ? seconds : null
+}
+
+function groupWordsIntoCues(words: TranscriptionWord[]): TranscriptionCue[] {
+  const cues: TranscriptionCue[] = []
+  let current: TranscriptionWord[] = []
+
+  const flush = () => {
+    if (current.length === 0) return
+    cues.push({
+      startSeconds: current[0].startSeconds,
+      endSeconds: current[current.length - 1].endSeconds,
+      lines: [current.map((word) => word.text).join(' ')],
+    })
+    current = []
+  }
+
+  for (const word of words) {
+    if (current.length > 0) {
+      const first = current[0]
+      const previous = current[current.length - 1]
+      const endsSentence = /[.!?]["')\]]?$/.test(previous.text)
+      if (
+        word.endSeconds - first.startSeconds > MAX_CUE_SECONDS ||
+        (endsSentence && current.length >= MIN_CUE_WORDS)
+      ) {
+        flush()
+      }
+    }
+    current.push(word)
+  }
+  flush()
+  return cues
+}
+
+/** Used when a provider returns text without word timings. */
+function distributeTextIntoCues(text: string, chunkSeconds: number): TranscriptionCue[] {
+  const clean = text.replace(/\s+/g, ' ').trim()
+  if (!clean) return []
+
+  const sentences = clean.match(/[^.!?]+[.!?]*/g) ?? [clean]
+  const totalWords = countWords(clean) || sentences.length
+  const safeSeconds = Math.max(1, chunkSeconds)
+  const cues: TranscriptionCue[] = []
+  let elapsed = 0
+
+  for (const sentence of sentences) {
+    const words = countWords(sentence)
+    if (words === 0) continue
+    const duration = Math.max(1, (words / totalWords) * safeSeconds)
+    cues.push({
+      startSeconds: elapsed,
+      endSeconds: Math.min(safeSeconds, elapsed + duration),
+      lines: [sentence.trim()],
+    })
+    elapsed += duration
+  }
+
+  return cues
 }
 
 async function transcribeWithOpenAi(
@@ -500,16 +631,6 @@ export function buildTranscriptResult(chunks: ParsedTranscriptChunk[]): ParsedTr
   return { wordCount, chunks: ordered, fullTextPreview }
 }
 
-function extractWebVtt(raw: string): string | null {
-  const withoutFences = raw.replace(/```[a-z]*\s*/gi, '').replace(/```/g, '')
-  const markerIndex = withoutFences.indexOf('WEBVTT')
-  if (markerIndex === -1) {
-    // Some responses omit the header but still contain cues.
-    return /-->/.test(withoutFences) ? withoutFences.trim() : null
-  }
-  return withoutFences.slice(markerIndex).trim()
-}
-
 function formatVttTimestamp(seconds: number): string {
   const safe = Math.max(0, seconds || 0)
   const hours = Math.floor(safe / 3600)
@@ -524,6 +645,21 @@ function formatVttTimestamp(seconds: number): string {
 async function describeHttpFailure(res: Response): Promise<string> {
   const body = await res.text().catch(() => '')
   const detail = body.replace(/\s+/g, ' ').slice(0, 240)
+  return `Transcription provider returned HTTP ${res.status}${detail ? `: ${detail}` : ''}.`
+}
+
+async function describeTranscriptionFailure(res: Response, model: string): Promise<string> {
+  const body = await res.text().catch(() => '')
+  const detail = body.replace(/\s+/g, ' ').slice(0, 240)
+
+  // Google retires model IDs on a schedule; make that failure self-explanatory.
+  if (
+    res.status === 404 ||
+    /not found|not supported|no longer available|does not exist/i.test(detail)
+  ) {
+    return `Gemini model "${model}" is unavailable (HTTP ${res.status}). Set GEMINI_TRANSCRIBE_MODEL to a current speech-to-text model.${detail ? ` ${detail}` : ''}`
+  }
+
   return `Transcription provider returned HTTP ${res.status}${detail ? `: ${detail}` : ''}.`
 }
 

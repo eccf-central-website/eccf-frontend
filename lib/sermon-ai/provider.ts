@@ -3,6 +3,7 @@ import 'server-only'
 import { z } from 'zod'
 import { sanityPrivateClient } from '@/lib/sanity'
 import { decrypt } from '@/lib/encryption'
+import { geminiGenerateContentUrl, getGeminiTextModel } from '@/lib/sermon-ai/gemini'
 import type {
   AiProviderPreference,
   AiSearchSecretStatus,
@@ -43,8 +44,6 @@ interface SecretCacheEntry {
 }
 
 const SECRET_CACHE_TTL_MS = 60_000
-const GEMINI_ENDPOINT =
-  'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent'
 const OPENAI_ENDPOINT = 'https://api.openai.com/v1/chat/completions'
 
 let cachedOverride: SecretCacheEntry | null = null
@@ -212,7 +211,7 @@ async function callStructuredJson(
   timeoutMs: number
 ): Promise<unknown | null> {
   if (creds.provider === 'gemini') {
-    const res = await fetch(GEMINI_ENDPOINT, {
+    const res = await fetch(geminiGenerateContentUrl(getGeminiTextModel()), {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -231,16 +230,21 @@ async function callStructuredJson(
         generationConfig: {
           responseMimeType: 'application/json',
           temperature: 0.2,
-          thinkingConfig: {
-            thinkingBudget: 0,
-          },
         },
       }),
       signal: AbortSignal.timeout(timeoutMs),
       cache: 'no-store',
     })
 
-    if (!res.ok) return null
+    if (!res.ok) {
+      if (res.status === 404 || res.status === 400) {
+        console.warn(
+          `[sermon-ai] Gemini model "${getGeminiTextModel()}" rejected the request (HTTP ${res.status}). ` +
+            'Set GEMINI_TEXT_MODEL to a current model if it has been retired.'
+        )
+      }
+      return null
+    }
     const data = (await res.json()) as {
       candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>
     }
