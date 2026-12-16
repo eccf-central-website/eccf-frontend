@@ -3,14 +3,7 @@
  * server code. No Sanity client, no Node APIs.
  */
 
-export const RESOURCE_TYPES = [
-  'Past Question',
-  'Marking Scheme',
-  'Course Outline',
-  'Handout',
-  'Textbook',
-  'Other',
-] as const
+export const RESOURCE_TYPES = ['Past Question', 'Course Materials'] as const
 export type ResourceType = (typeof RESOURCE_TYPES)[number]
 
 export const RESOURCE_SEMESTERS = ['First', 'Second', 'Both'] as const
@@ -21,11 +14,7 @@ export type ResourceStatus = (typeof RESOURCE_STATUSES)[number]
 
 export const RESOURCE_TYPE_CODES: Record<ResourceType, string> = {
   'Past Question': 'PQ',
-  'Marking Scheme': 'MS',
-  'Course Outline': 'CO',
-  Handout: 'HO',
-  Textbook: 'TB',
-  Other: 'OT',
+  'Course Materials': 'CM',
 }
 
 export const SEMESTER_CODES: Record<ResourceSemester, 'F' | 'S' | 'B'> = {

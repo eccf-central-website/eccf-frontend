@@ -85,14 +85,9 @@ const COLUMNS: Array<{
     match: (r) => r.resourceType === 'Past Question' && r.semester === 'Both',
   },
   {
-    key: 'scheme',
-    label: 'Marking Scheme',
-    match: (r) => r.resourceType === 'Marking Scheme',
-  },
-  {
-    key: 'other',
-    label: 'Other Materials',
-    match: (r) => r.resourceType !== 'Past Question' && r.resourceType !== 'Marking Scheme',
+    key: 'materials',
+    label: 'Course Materials',
+    match: (r) => r.resourceType === 'Course Materials',
   },
 ]
 
@@ -221,7 +216,7 @@ export default async function CoursePage({ params }: CoursePageProps) {
         }}
       />
 
-      <div className="mx-auto max-w-7xl px-6 py-10 sm:px-10 sm:py-14 lg:px-16 xl:px-20">
+      <div className="mx-auto max-w-7xl px-6 py-10 sm:px-10 sm:py-14 lg:px-16 xl:px-20 pt-20 sm:pt-24 lg:pt-28">
         <Breadcrumbs
           items={[
             { label: course.facultyName, href: facultyPath(course.facultySlug) },

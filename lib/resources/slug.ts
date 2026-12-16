@@ -214,10 +214,9 @@ export function inferMetadataFromFilename(filename: string): InferredFileMetadat
   else if (/(^|[^a-z])(s1|sem\s*1|first|1st)([^a-z]|$)/.test(lower)) semester = 'First'
 
   let resourceType: ResourceType = 'Past Question'
-  if (/marking|scheme|solution/.test(lower)) resourceType = 'Marking Scheme'
-  else if (/outline|syllabus/.test(lower)) resourceType = 'Course Outline'
-  else if (/handout|note/.test(lower)) resourceType = 'Handout'
-  else if (/textbook|manual/.test(lower)) resourceType = 'Textbook'
+  if (/handout|note|outline|syllabus|textbook|manual|marking|scheme|solution/.test(lower)) {
+    resourceType = 'Course Materials'
+  }
 
   return { code, session, semester, resourceType }
 }
