@@ -1,4 +1,5 @@
 import { formatTimestamp } from '@/lib/sermonUtils'
+import { getYoutubeAccessToken, youtubeApiGetJson, youtubeApiGetText } from '@/lib/sermon-ai/youtube-oauth'
 
 export interface ParsedTranscriptChunk {
   segmentIndex: number
@@ -29,6 +30,13 @@ const TARGET_WORDS_PER_SEGMENT = 300
 const HARD_MAX_WORDS_PER_SEGMENT = 340
 const MIN_WORDS_FOR_TIME_SPLIT = 80
 const FULL_TEXT_PREVIEW_MAX_CHARS = 3500
+
+/**
+ * A real sermon transcript is thousands of words. Anything below this is a stub
+ * track (e.g. "Subscribe to my channel") or a truncated download, and storing it
+ * as "Ready" would silently poison AI search.
+ */
+export const MIN_TRANSCRIPT_WORDS = 50
 
 function decodeHtmlEntitiesOnce(input: string): string {
   return input
@@ -590,6 +598,7 @@ async function tryDownloadAndParseTracks(
 
   const candidates = [srv1Url, vttUrl, selected.url]
   let sawEmptyOrRestrictedBody = false
+  let stubWordCount = 0
 
   for (const targetUrl of candidates) {
     try {
@@ -614,11 +623,26 @@ async function tryDownloadAndParseTracks(
         continue
       }
       const parsed = parseCaptionTextToSegments(body)
-      if (parsed.chunks.length > 0 && parsed.wordCount > 0) {
+      if (parsed.chunks.length > 0 && parsed.wordCount >= MIN_TRANSCRIPT_WORDS) {
         return { ok: true, raw: body, parsed }
+      }
+      // A short body is a stub track, not a transcript. Remember it so the
+      // caller can report the real problem instead of "no captions".
+      if (parsed.wordCount > 0) {
+        stubWordCount = Math.max(stubWordCount, parsed.wordCount)
       }
     } catch {
       // Try next format/client cleanly
+    }
+  }
+
+  if (stubWordCount > 0) {
+    return {
+      ok: false,
+      hadTracks: true,
+      reason: `YouTube returned only ${stubWordCount} word${
+        stubWordCount === 1 ? '' : 's'
+      } of caption text, which is too short to be a real transcript. Upload the .vtt/.srt file instead.`,
     }
   }
 
@@ -631,10 +655,172 @@ async function tryDownloadAndParseTracks(
   }
 }
 
+interface OauthCaptionListResponse {
+  items?: Array<{
+    id?: string
+    snippet?: {
+      language?: string
+      trackKind?: string
+      isAutoSynced?: boolean
+      status?: string
+      name?: string
+    }
+  }>
+}
+
+/**
+ * Downloads captions through the official Data API as the channel owner.
+ *
+ * `captions.list` and `captions.download` reject API keys, so this path only
+ * runs when the OAuth refresh token is configured. It is the only reliable route
+ * from a datacenter IP, where YouTube's public endpoints answer with
+ * "Sign in to confirm you're not a bot".
+ */
+async function fetchYoutubeCaptionsViaOAuth(
+  videoId: string
+): Promise<
+  | { ok: true; raw: string; parsed: ParsedTranscriptResult }
+  | { ok: false; definitive: boolean; reason: string }
+> {
+  const accessToken = await getYoutubeAccessToken()
+  if (!accessToken) {
+    return { ok: false, definitive: false, reason: 'YouTube OAuth is not configured.' }
+  }
+
+  const list = await youtubeApiGetJson<OauthCaptionListResponse>(
+    'captions',
+    { part: 'snippet', videoId },
+    accessToken
+  )
+
+  if (!list.ok) {
+    // A 401/403 here means the token lacks channel-owner rights, or the Data API
+    // is not enabled on the OAuth client's project — not that captions are missing.
+    return {
+      ok: false,
+      definitive: false,
+      reason: `YouTube caption list failed (HTTP ${list.status}): ${list.message}`,
+    }
+  }
+
+  const tracks = (list.data.items || []).filter(
+    (track) => Boolean(track?.id) && track?.snippet?.status !== 'failed'
+  )
+
+  if (tracks.length === 0) {
+    return {
+      ok: false,
+      definitive: true,
+      reason:
+        'This video has no caption tracks on YouTube. Enable automatic captions in YouTube Studio, or upload a .vtt/.srt file.',
+    }
+  }
+
+  const isEnglish = (lang?: string) =>
+    typeof lang === 'string' && lang.toLowerCase().startsWith('en')
+
+  // Prefer English, and a manually authored track over an auto-generated one.
+  const ranked = [...tracks].sort((a, b) => {
+    const score = (track: (typeof tracks)[number]) =>
+      (isEnglish(track.snippet?.language) ? 2 : 0) +
+      (track.snippet?.trackKind === 'asr' ? 0 : 1)
+    return score(b) - score(a)
+  })
+
+  let stubWordCount = 0
+  let lastError = ''
+
+  for (const track of ranked) {
+    for (const tfmt of ['vtt', 'srt']) {
+      const download = await youtubeApiGetText(
+        `captions/${encodeURIComponent(String(track.id))}`,
+        { tfmt },
+        accessToken
+      )
+
+      if (!download.ok) {
+        lastError = `HTTP ${download.status}: ${download.message}`
+        continue
+      }
+
+      if (!download.data.trim()) continue
+
+      const parsed = parseCaptionTextToSegments(download.data)
+      if (parsed.chunks.length > 0 && parsed.wordCount >= MIN_TRANSCRIPT_WORDS) {
+        return { ok: true, raw: download.data, parsed }
+      }
+      if (parsed.wordCount > 0) {
+        stubWordCount = Math.max(stubWordCount, parsed.wordCount)
+      }
+    }
+  }
+
+  if (stubWordCount > 0) {
+    return {
+      ok: false,
+      definitive: true,
+      reason: `The caption track contains only ${stubWordCount} word${
+        stubWordCount === 1 ? '' : 's'
+      }, which is too short to be a real transcript.`,
+    }
+  }
+
+  return {
+    ok: false,
+    definitive: false,
+    reason: lastError
+      ? `YouTube caption download failed (${lastError}).`
+      : 'YouTube caption tracks could not be downloaded.',
+  }
+}
+
+/**
+ * Lists caption tracks with the public API key. Works without OAuth, and lets the
+ * dashboard separate "this video has no captions" from "we were blocked" — two
+ * very different problems for the team to act on.
+ */
+export async function listYoutubeCaptionTracks(
+  videoId: string
+): Promise<{ ok: boolean; count: number; reason?: string }> {
+  const apiKey = process.env.YOUTUBE_API_KEY
+  if (!apiKey) {
+    return { ok: false, count: 0, reason: 'YOUTUBE_API_KEY is not configured.' }
+  }
+  if (!videoId || !YOUTUBE_ID_REGEX.test(videoId)) {
+    return { ok: false, count: 0, reason: 'Invalid YouTube video ID.' }
+  }
+
+  try {
+    const url = new URL('https://www.googleapis.com/youtube/v3/captions')
+    url.searchParams.set('part', 'snippet')
+    url.searchParams.set('videoId', videoId)
+    url.searchParams.set('key', apiKey)
+
+    const res = await fetch(url.toString(), {
+      cache: 'no-store',
+      signal: AbortSignal.timeout(8000),
+    })
+
+    if (!res.ok) {
+      return { ok: false, count: 0, reason: `HTTP ${res.status}` }
+    }
+
+    const payload = (await res.json().catch(() => null)) as { items?: unknown[] } | null
+    return { ok: true, count: Array.isArray(payload?.items) ? payload.items.length : 0 }
+  } catch (err) {
+    return {
+      ok: false,
+      count: 0,
+      reason: err instanceof Error ? err.message : 'Caption track lookup failed.',
+    }
+  }
+}
+
 /**
  * Fetch and parse YouTube captions for a strict 11-character YouTube video ID.
- * Uses YouTube Innertube Android/iOS player APIs first (avoiding web PO-token empty
- * responses on timedtext URLs), with desktop `/watch` HTML fallback.
+ * Uses the official Data API as the channel owner when OAuth is configured, then
+ * falls back to YouTube Innertube Android/iOS player APIs (avoiding web PO-token
+ * empty responses on timedtext URLs), with desktop `/watch` HTML fallback.
  */
 export async function fetchYoutubeCaptionsForVideo(
   videoId: string
