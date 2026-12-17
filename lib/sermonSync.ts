@@ -6,7 +6,11 @@ import {
   enrichSermonTranscript,
   type TranscriptSermon,
 } from '@/lib/sermon-ai/transcript-pipeline'
-import { extractSpotifyEpisodeId, slugifySermonTitle } from '@/lib/sermonUtils'
+import {
+  extractSpotifyEpisodeId,
+  parseDurationToSeconds,
+  slugifySermonTitle,
+} from '@/lib/sermonUtils'
 import type { AiProviderPreference } from '@/types'
 
 export const DEFAULT_SPOTIFY_RSS_URL = 'https://anchor.fm/s/f24b9b94/podcast/rss'
@@ -101,6 +105,20 @@ export interface FeedItem {
   description?: string
   /** Direct audio enclosure from the podcast feed, used for transcription. */
   audioUrl?: string
+  /** Episode duration from `<itunes:duration>` in seconds. */
+  durationSeconds?: number
+}
+
+/** Parses an iTunes duration value (seconds or HH:MM:SS) into seconds. */
+function parseFeedDurationSeconds(raw?: string | null): number | undefined {
+  if (!raw) return undefined
+  const trimmed = raw.trim()
+  if (!trimmed) return undefined
+  if (/^\d+(?:\.\d+)?$/.test(trimmed)) {
+    const seconds = Number(trimmed)
+    return Number.isFinite(seconds) && seconds > 0 ? Math.round(seconds) : undefined
+  }
+  return parseDurationToSeconds(trimmed)
 }
 
 export function decodeHtmlEntities(str: string): string {
@@ -229,6 +247,10 @@ export function parseFeedXml(xml: string): FeedItem[] {
       match.match(/<enclosure[^>]*url=["']([^"']+)["'][^>]*>/i) ||
       match.match(/<media:content[^>]*url=["']([^"']+)["'][^>]*>/i)
     const enclosureType = match.match(/<enclosure[^>]*type=["']([^"']+)["']/i)?.[1] || ''
+    const durationMatch = match.match(
+      /<itunes:duration[^>]*>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/itunes:duration>/i
+    )
+    const durationSeconds = parseFeedDurationSeconds(durationMatch?.[1])
     const audioUrl =
       enclosureMatch && (!enclosureType || /audio|mpeg|mp3|m4a/i.test(enclosureType))
         ? decodeHtmlEntities(enclosureMatch[1].trim())
@@ -251,6 +273,7 @@ export function parseFeedXml(xml: string): FeedItem[] {
         thumbnailUrl: imageMatch ? imageMatch[1].trim() : '',
         ...(description ? { description } : {}),
         ...(audioUrl ? { audioUrl } : {}),
+        ...(durationSeconds ? { durationSeconds } : {}),
       })
     }
   }
@@ -278,10 +301,10 @@ const PODCAST_AUDIO_CACHE_TTL_MS = 5 * 60 * 1000
  * The RSS feed is the source of truth for audio, so the URL is resolved on
  * demand instead of being copied onto every sermon document.
  */
-export async function resolvePodcastAudioUrl(sermon: {
+export async function resolvePodcastAudio(sermon: {
   title?: string
   spotifyUrl?: string
-}): Promise<string | null> {
+}): Promise<{ url: string; durationSeconds?: number } | null> {
   if (!sermon?.title) return null
 
   try {
@@ -302,11 +325,23 @@ export async function resolvePodcastAudioUrl(sermon: {
       ? items.find((item) => item.link && item.link === sermon.spotifyUrl)
       : undefined
     const match = byLink || items.find((item) => titlesMatch(item.title, sermon.title || ''))
+    if (!match?.audioUrl) return null
 
-    return match?.audioUrl || null
+    return {
+      url: match.audioUrl,
+      ...(match.durationSeconds ? { durationSeconds: match.durationSeconds } : {}),
+    }
   } catch {
     return null
   }
+}
+
+export async function resolvePodcastAudioUrl(sermon: {
+  title?: string
+  spotifyUrl?: string
+}): Promise<string | null> {
+  const info = await resolvePodcastAudio(sermon)
+  return info?.url ?? null
 }
 
 /**
@@ -458,9 +493,13 @@ async function enrichRecentSermonCaptions(
   // Captions first (free and human-authored), then the podcast audio for the
   // same episode. Audio progress is saved per chunk, so a long sermon can
   // finish across several runs instead of being abandoned.
-  const audioUrl = await resolvePodcastAudioUrl(sermon)
+  const podcastInfo = await resolvePodcastAudio(sermon)
   const result = await enrichSermonTranscript(sermon as unknown as TranscriptSermon, {
-    audioUrl: audioUrl || undefined,
+    audioUrl: podcastInfo?.url || undefined,
+    durationSeconds:
+      sermon.durationSeconds ??
+      parseDurationToSeconds(sermon.duration) ??
+      podcastInfo?.durationSeconds,
     preferred,
     deadlineMs: Date.now() + AUTO_CAPTION_DEADLINE_MS,
     youtubeTimeoutMs: 5_000,
@@ -731,6 +770,7 @@ export async function runSermonSync() {
               isAutoSynced: true,
               transcriptStatus: 'waiting',
               transcriptWordCount: 0,
+              ...(item.durationSeconds ? { durationSeconds: item.durationSeconds } : {}),
               ...(item.description ? { notes: item.description } : {}),
             })
             existingSermons.push({
@@ -739,6 +779,7 @@ export async function runSermonSync() {
               datePreached,
               isPublished: true,
               transcriptStatus: 'waiting',
+              ...(item.durationSeconds ? { durationSeconds: item.durationSeconds } : {}),
             })
             results.spotify.created++
           } else if (existing.isAutoSynced !== false) {
@@ -756,6 +797,11 @@ export async function runSermonSync() {
             if (!existing.notes && item.description) {
               patchObj.notes = item.description
               existing.notes = item.description
+            }
+
+            if (item.durationSeconds && !existing.durationSeconds) {
+              patchObj.durationSeconds = item.durationSeconds
+              existing.durationSeconds = item.durationSeconds
             }
 
             if (ytVideoId && !existing.youtubeVideoId) {

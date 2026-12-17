@@ -45,6 +45,8 @@ export interface EnrichmentOptions {
   youtubeTimeoutMs?: number
   /** Podcast MP3 to use when the sermon document has not stored one yet. */
   audioUrl?: string
+  /** Episode duration from the podcast feed, used to place chunk timestamps. */
+  durationSeconds?: number
 }
 
 export async function enrichSermonTranscript(
@@ -72,6 +74,7 @@ export async function enrichSermonTranscript(
   return transcribeSermonFromAudio(sermon, audioUrl, {
     preferred,
     deadlineMs: options.deadlineMs,
+    durationSeconds: options.durationSeconds,
   })
 }
 
@@ -123,10 +126,18 @@ export async function tryYoutubeCaptions(
 export async function transcribeSermonFromAudio(
   sermon: TranscriptSermon,
   audioUrl: string,
-  options: { preferred?: AiProviderPreference; deadlineMs?: number } = {}
+  options: {
+    preferred?: AiProviderPreference
+    deadlineMs?: number
+    durationSeconds?: number
+  } = {}
 ): Promise<EnrichmentResult> {
   const cursor = Math.max(0, Math.round(Number(sermon.transcriptChunkCursor) || 0))
   const accumulated = cursor > 0 ? await readSermonTranscriptChunks(sermon._id) : []
+  const durationSeconds =
+    options.durationSeconds ??
+    sermon.durationSeconds ??
+    parseDurationToSeconds(sermon.duration)
 
   if (cursor > 0 && accumulated.length === 0) {
     // Progress was lost; start clean rather than resume at an unknown offset.
@@ -142,7 +153,7 @@ export async function transcribeSermonFromAudio(
   }
 
   const result = await transcribeSermonAudio(audioUrl, {
-    durationSeconds: sermon.durationSeconds ?? parseDurationToSeconds(sermon.duration),
+    durationSeconds,
     preferred: options.preferred,
     startChunk: cursor,
     accumulatedChunks: accumulated,
@@ -156,6 +167,7 @@ export async function transcribeSermonFromAudio(
           transcriptChunkTotal: totalChunks,
           transcriptAudioUrl: audioUrl,
           transcriptStatus: 'waiting',
+          ...(durationSeconds ? { durationSeconds } : {}),
         })
         .commit()
     },

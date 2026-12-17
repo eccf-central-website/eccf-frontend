@@ -25,10 +25,10 @@ import type { AiProviderPreference } from '@/types'
 
 const OPENAI_TRANSCRIBE_ENDPOINT = 'https://api.openai.com/v1/audio/transcriptions'
 
-/** Aim for ~10 minutes of audio per request, which keeps each provider call
- * comfortably inside the serverless function budget. */
-const TARGET_CHUNK_SECONDS = 600
-const MAX_CHUNK_BYTES = 6 * 1024 * 1024
+/** Aim for ~5 minutes / 3 MB per request: small enough that each provider call
+ * finishes well inside a 30s action budget so progress is saved every round. */
+const TARGET_CHUNK_SECONDS = 300
+const MAX_CHUNK_BYTES = 3 * 1024 * 1024
 const MIN_CHUNK_BYTES = 512 * 1024
 const DEFAULT_BYTES_PER_SECOND = 48_000 / 8
 const PREVIEW_MAX_CHARS = 3500

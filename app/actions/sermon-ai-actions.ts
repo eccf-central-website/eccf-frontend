@@ -33,8 +33,12 @@ import {
   transcribeSermonFromAudio,
   type TranscriptSermon,
 } from '@/lib/sermon-ai/transcript-pipeline'
-import { resolvePodcastAudioUrl } from '@/lib/sermonSync'
-import { getYoutubeVideoId, slugifySermonTitle } from '@/lib/sermonUtils'
+import { resolvePodcastAudio } from '@/lib/sermonSync'
+import {
+  getYoutubeVideoId,
+  parseDurationToSeconds,
+  slugifySermonTitle,
+} from '@/lib/sermonUtils'
 import type {
   AiProviderPreference,
   AiSearchCacheStats,
@@ -328,15 +332,18 @@ export async function fetchYoutubeCaptionsForSermonAction(sermonId: string): Pro
 
     // YouTube refused captions (cloud IP, bot wall, or no track), or a previous
     // call already saved audio chunks. Fall back to / resume the podcast audio.
-    const audioUrl =
-      resumingAudio && sermon.transcriptAudioUrl?.trim()
-        ? sermon.transcriptAudioUrl.trim()
-        : await resolvePodcastAudioUrl(sermon)
+    const storedAudioUrl = sermon.transcriptAudioUrl?.trim()
+    const knownDuration = sermon.durationSeconds ?? parseDurationToSeconds(sermon.duration)
+    const hasResumeSource = resumingAudio && Boolean(storedAudioUrl)
+    const podcastInfo =
+      hasResumeSource && knownDuration ? null : await resolvePodcastAudio(sermon)
+    const audioUrl = hasResumeSource ? storedAudioUrl : podcastInfo?.url || null
 
     if (audioUrl) {
       const audioResult = await transcribeSermonFromAudio(sermon as TranscriptSermon, audioUrl, {
         preferred: await getConfiguredProviderPreference(),
         deadlineMs: Date.now() + ACTION_AUDIO_BUDGET_MS,
+        durationSeconds: knownDuration ?? podcastInfo?.durationSeconds,
       })
 
       if (audioResult.outcome === 'enriched') {
@@ -760,12 +767,15 @@ export async function pollMissingCaptionsAction(): Promise<{
         // resuming saved chunks the YouTube attempt is skipped entirely. The
         // audio path saves progress per chunk, so a long sermon finishes
         // across several bounded polling calls without starting over.
-        const audioUrl =
-          resumingAudio && sermon.transcriptAudioUrl?.trim()
-            ? sermon.transcriptAudioUrl.trim()
-            : await resolvePodcastAudioUrl(sermon)
+        const storedAudioUrl = sermon.transcriptAudioUrl?.trim()
+        const knownDuration = sermon.durationSeconds ?? parseDurationToSeconds(sermon.duration)
+        const hasResumeSource = resumingAudio && Boolean(storedAudioUrl)
+        const podcastInfo =
+          hasResumeSource && knownDuration ? null : await resolvePodcastAudio(sermon)
+        const audioUrl = hasResumeSource ? storedAudioUrl : podcastInfo?.url
         const result = await enrichSermonTranscript(sermon as TranscriptSermon, {
           audioUrl: audioUrl || undefined,
+          durationSeconds: knownDuration ?? podcastInfo?.durationSeconds,
           preferred,
           deadlineMs: callDeadline,
           youtubeTimeoutMs: POLL_YOUTUBE_TIMEOUT_MS,
