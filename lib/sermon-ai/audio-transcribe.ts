@@ -4,6 +4,12 @@ import { formatTimestamp } from '@/lib/sermonUtils'
 import { resolveAiCredentials } from '@/lib/sermon-ai/provider'
 import { geminiGenerateContentUrl, getGeminiTranscribeModel } from '@/lib/sermon-ai/gemini'
 import {
+  Mp4FormatError,
+  buildAdtsChunk,
+  parseMp4AudioIndex,
+  planMp4AdtsChunks,
+} from '@/lib/sermon-ai/mp4-adts'
+import {
   parseCaptionTextToSegments,
   type ParsedTranscriptChunk,
   type ParsedTranscriptResult,
@@ -19,8 +25,10 @@ import type { AiProviderPreference } from '@/types'
  * transcribes that audio with the AI provider that is already configured for
  * theme extraction — no extra vendor and no extra key.
  *
- * Audio is streamed in byte ranges instead of being downloaded whole, which
- * keeps every provider request under its size limit without needing ffmpeg.
+ * Audio is streamed in ranges instead of being downloaded whole, which keeps
+ * every provider request under its size limit without needing ffmpeg. MP3 is
+ * split by byte range; M4A/MP4 is indexed from its `moov` box and each chunk is
+ * repackaged as standalone ADTS AAC so later chunks remain valid audio.
  */
 
 const OPENAI_TRANSCRIBE_ENDPOINT = 'https://api.openai.com/v1/audio/transcriptions'
@@ -55,6 +63,14 @@ export interface AudioChunkPlanItem {
 export interface AudioSourceInfo {
   contentLength: number
   contentType: string
+}
+
+/** A chunk that can fetch and prepare its own provider-ready audio payload. */
+interface PreparedAudioChunk {
+  index: number
+  offsetSeconds: number
+  chunkSeconds: number
+  load(timeoutMs: number): Promise<{ audio: Buffer; contentType: string }>
 }
 
 export type AudioTranscriptionOutcome =
@@ -215,8 +231,63 @@ export async function transcribeSermonAudio(
     }
   }
 
-  const plan = planAudioChunks(source.contentLength, options.durationSeconds)
-  if (plan.length === 0) {
+  let chunks: PreparedAudioChunk[]
+  if (usesMp4Chunking(source, audioUrl) && credentials.provider === 'gemini') {
+    if (
+      options.deadlineMs &&
+      options.deadlineMs - Date.now() < MIN_CHUNK_BUDGET_MS
+    ) {
+      return {
+        status: 'partial',
+        chunksDone: Math.max(0, Math.round(options.startChunk ?? 0)),
+        totalChunks: 0,
+        reason: 'Time budget reached; continuing on the next run.',
+      }
+    }
+    try {
+      const prepareTimeoutMs = options.deadlineMs
+        ? Math.max(
+            5_000,
+            Math.min(RANGE_TIMEOUT_MS, options.deadlineMs - Date.now())
+          )
+        : RANGE_TIMEOUT_MS
+      chunks = await prepareMp4AdtsChunks(
+        audioUrl,
+        source.contentLength,
+        prepareTimeoutMs
+      )
+    } catch (err) {
+      if (err instanceof Mp4FormatError) {
+        return {
+          status: 'failed',
+          chunksDone: 0,
+          totalChunks: 0,
+          reason: err.message,
+        }
+      }
+      // Network failures while reading the MP4 header are transient.
+      return {
+        status: 'partial',
+        chunksDone: Math.max(0, Math.round(options.startChunk ?? 0)),
+        totalChunks: 0,
+        reason: err instanceof Error ? err.message : 'Could not read the MP4 audio header.',
+      }
+    }
+  } else {
+    const plan = planAudioChunks(source.contentLength, options.durationSeconds)
+    chunks = plan.map((chunk) => ({
+      index: chunk.index,
+      offsetSeconds: chunk.offsetSeconds,
+      chunkSeconds: chunk.chunkSeconds,
+      load: async (timeoutMs: number) => ({
+        audio: await fetchAudioRange(audioUrl, chunk.startByte, chunk.endByte, timeoutMs),
+        contentType: source.contentType,
+      }),
+    }))
+  }
+
+  const totalChunks = chunks.length
+  if (totalChunks === 0) {
     return {
       status: 'failed',
       chunksDone: 0,
@@ -227,26 +298,26 @@ export async function transcribeSermonAudio(
 
   const startChunk = Math.max(0, Math.round(options.startChunk ?? 0))
   let accumulated = [...(options.accumulatedChunks ?? [])]
-  if (startChunk >= plan.length) {
+  if (startChunk >= totalChunks) {
     if (accumulated.length > 0) {
       return {
         status: 'complete',
         parsed: buildTranscriptResult(accumulated),
-        chunksDone: plan.length,
-        totalChunks: plan.length,
+        chunksDone: totalChunks,
+        totalChunks,
       }
     }
     return {
       status: 'failed',
       chunksDone: 0,
-      totalChunks: plan.length,
+      totalChunks,
       reason: 'The stored transcription cursor is past the end of the audio.',
     }
   }
   let chunksDone = startChunk
   let lastError = ''
 
-  for (let index = startChunk; index < plan.length; index += 1) {
+  for (let index = startChunk; index < totalChunks; index += 1) {
     // Never start a chunk that cannot finish inside the caller's time budget:
     // a serverless function killed mid-request loses the whole run.
     if (options.deadlineMs) {
@@ -255,7 +326,7 @@ export async function transcribeSermonAudio(
         return {
           status: 'partial',
           chunksDone,
-          totalChunks: plan.length,
+          totalChunks,
           reason: 'Time budget reached; continuing on the next run.',
         }
       }
@@ -271,11 +342,11 @@ export async function transcribeSermonAudio(
       : TRANSCRIBE_TIMEOUT_MS
 
     try {
-      const chunk = plan[index]
-      const bytes = await fetchAudioRange(audioUrl, chunk.startByte, chunk.endByte, chunkTimeoutMs)
+      const chunk = chunks[index]
+      const prepared = await chunk.load(chunkTimeoutMs)
       const pieces = await transcribeAudioBuffer(
-        bytes,
-        source.contentType,
+        prepared.audio,
+        prepared.contentType,
         credentials,
         chunk.offsetSeconds,
         chunk.chunkSeconds,
@@ -291,7 +362,7 @@ export async function transcribeSermonAudio(
       await options.onProgress?.({
         chunks: normalized.chunks,
         chunksDone,
-        totalChunks: plan.length,
+        totalChunks,
       })
     } catch (err) {
       lastError = err instanceof Error ? err.message : 'Audio transcription failed.'
@@ -304,7 +375,7 @@ export async function transcribeSermonAudio(
       return {
         status: retryable ? 'partial' : 'failed',
         chunksDone,
-        totalChunks: plan.length,
+        totalChunks,
         reason: lastError,
       }
     }
@@ -314,8 +385,90 @@ export async function transcribeSermonAudio(
     status: 'complete',
     parsed: buildTranscriptResult(accumulated),
     chunksDone,
-    totalChunks: plan.length,
+    totalChunks,
   }
+}
+
+function usesMp4Chunking(source: AudioSourceInfo, audioUrl: string): boolean {
+  const mime = source.contentType.toLowerCase()
+  if (mime.includes('mp4') || mime.includes('m4a')) return true
+  if (mime === 'audio/mpeg' || mime === 'application/octet-stream') {
+    try {
+      return /\.m4a(?:$|[?#&/])/i.test(decodeURIComponent(audioUrl))
+    } catch {
+      return /\.m4a(?:$|[?#&/])/i.test(audioUrl)
+    }
+  }
+  return false
+}
+
+const MAX_MOOV_BYTES = 32 * 1024 * 1024
+
+async function loadMp4Moov(
+  audioUrl: string,
+  contentLength: number,
+  timeoutMs: number
+): Promise<Buffer> {
+  let offset = 0
+  for (let guard = 0; guard < 128 && offset + 8 <= contentLength; guard += 1) {
+    const headerEnd = Math.min(contentLength - 1, offset + 15)
+    const header = await fetchAudioRange(audioUrl, offset, headerEnd, timeoutMs)
+    if (header.length < 8) break
+    const size32 = header.readUInt32BE(0)
+    const type = header.toString('latin1', 4, 8)
+    let size = size32
+    let headerSize = 8
+    if (size32 === 1) {
+      if (header.length < 16) {
+        throw new Mp4FormatError('The MP4 box header is truncated.')
+      }
+      size = Number(header.readBigUInt64BE(8))
+      headerSize = 16
+    } else if (size32 === 0) {
+      size = contentLength - offset
+    }
+    if (!Number.isFinite(size) || size < headerSize || offset + size > contentLength) {
+      throw new Mp4FormatError('The MP4 container structure is invalid.')
+    }
+    if (type === 'moov') {
+      if (size > MAX_MOOV_BYTES) {
+        throw new Mp4FormatError('The MP4 header is too large to index.')
+      }
+      return fetchAudioRange(audioUrl, offset, offset + size - 1, timeoutMs)
+    }
+    offset += size
+  }
+  throw new Mp4FormatError('The MP4 header (moov) was not found.')
+}
+
+async function prepareMp4AdtsChunks(
+  audioUrl: string,
+  contentLength: number,
+  timeoutMs: number
+): Promise<PreparedAudioChunk[]> {
+  const moov = await loadMp4Moov(audioUrl, contentLength, timeoutMs)
+  const index = parseMp4AudioIndex(moov)
+  const chunks = planMp4AdtsChunks(index, {
+    targetSeconds: TARGET_CHUNK_SECONDS,
+    maxBytes: MAX_CHUNK_BYTES,
+  })
+  return chunks.map((chunk) => ({
+    index: chunk.index,
+    offsetSeconds: chunk.offsetSeconds,
+    chunkSeconds: chunk.chunkSeconds,
+    load: async (loadTimeoutMs: number) => {
+      const raw = await fetchAudioRange(
+        audioUrl,
+        chunk.firstByte,
+        chunk.endByte - 1,
+        loadTimeoutMs
+      )
+      return {
+        audio: buildAdtsChunk(index, chunk, raw),
+        contentType: 'audio/aac',
+      }
+    },
+  }))
 }
 
 async function fetchAudioRange(

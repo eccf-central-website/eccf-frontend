@@ -16,7 +16,7 @@ export type SermonCaptionFetchResult = Awaited<
   ReturnType<typeof fetchYoutubeCaptionsForSermonAction>
 >
 
-export const MAX_CAPTION_AUTO_ROUNDS = 30
+export const MAX_CAPTION_AUTO_ROUNDS = 45
 const ROUND_GAP_MS = 120
 
 export interface TranscriptChunkProgress {

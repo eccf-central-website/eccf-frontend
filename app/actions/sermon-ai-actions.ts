@@ -52,13 +52,14 @@ import type {
 
 const MAX_CAPTION_FILE_BYTES = 2 * 1024 * 1024 // 2 MB
 const POLL_MAX_SERMONS = 10
-// Server actions run on the sermons page (maxDuration 60s). These budgets keep
-// each individual call comfortably within that and return progress quickly.
-const POLL_TIME_BUDGET_MS = 28_000
+// Server actions run on the sermons page (maxDuration 60s). Keep every call
+// short enough that the button reports progress within seconds; the client
+// immediately calls again to continue from the saved chunk cursor.
+const POLL_TIME_BUDGET_MS = 18_000
 /** Do not start another sermon if less time than this remains in the poll budget. */
-const POLL_MIN_PER_SERMON_MS = 15_000
+const POLL_MIN_PER_SERMON_MS = 8_000
 const ACTION_YOUTUBE_TIMEOUT_MS = 4_000
-const ACTION_AUDIO_BUDGET_MS = 30_000
+const ACTION_AUDIO_BUDGET_MS = 12_000
 const POLL_YOUTUBE_TIMEOUT_MS = 4_000
 
 const ADMIN_AI_CONFIG_DOC_QUERY = `
