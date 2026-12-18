@@ -83,7 +83,7 @@ export default function ResourcesClient({
       <PageHeader
         eyebrow="Academics"
         title="Academic Vault"
-        description="Upload, review and publish past questions and course materials for the public Academic Resources Vault. Everything stays private until an Academic Lead approves it."
+        description="Upload, review and publish past questions and course materials for the public Academic Resources Vault. Everything stays private until it is approved."
         primaryAction={
           capabilities.canUpload ? (
             <Button asChild className="min-h-11">
@@ -160,16 +160,6 @@ export default function ResourcesClient({
           )
         })}
       </nav>
-
-      {capabilities.canUpload && !capabilities.canPublish && (
-        <div
-          role="note"
-          className="rounded-xl border border-border bg-muted/50 px-4 py-3 text-sm text-muted-foreground"
-        >
-          You can upload, edit and submit drafts. Publishing, archiving and taxonomy changes
-          are reserved for the Academic Team Lead.
-        </div>
-      )}
 
       {activeTab === 'overview' && (
         <OverviewTab

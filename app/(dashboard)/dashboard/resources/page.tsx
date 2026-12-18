@@ -15,9 +15,8 @@ import ResourcesClient, {
 import type { VaultCapabilities } from '@/components/dashboard/resources/types'
 import { requireSection } from '@/lib/dashboard/auth'
 import {
+  canAccessVault,
   hasPermission,
-  isAcademicTeamLead,
-  isVaultOverseer,
   type AcademicSessionLike,
 } from '@/lib/dashboard/rbac'
 import {
@@ -58,8 +57,7 @@ export default async function ResourcesDashboardPage({
     canPublish: hasPermission(session.role, 'resources:publish', permissionSession),
     canDelete: hasPermission(session.role, 'resources:delete', permissionSession),
     canTaxonomy: hasPermission(session.role, 'resources:taxonomy', permissionSession),
-    canManageAll:
-      isVaultOverseer(vaultSession) || isAcademicTeamLead(vaultSession),
+    canManageAll: canAccessVault(vaultSession),
   }
 
   const allowedTabs = ALL_TABS.filter(

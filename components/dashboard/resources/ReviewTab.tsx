@@ -283,7 +283,7 @@ export default function ReviewTab({
                 role="note"
                 className="rounded-xl border border-border bg-muted/40 px-4 py-3 text-sm text-muted-foreground"
               >
-                Only the Academic Team Lead or an overseer can approve and publish.
+                Only an Academic Team member or an overseer can approve and publish.
               </div>
             )}
 

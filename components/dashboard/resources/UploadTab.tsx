@@ -638,9 +638,8 @@ export default function UploadTab({
             Bulk upload past questions
           </CardTitle>
           <CardDescription>
-            Everything lands in the review queue as pending review — nothing is public until an
-            Academic Lead approves it. PDFs only, 4 MB maximum each, up to {MAX_FILES} files per
-            batch.
+            Everything lands in the review queue as pending review — nothing is public until it
+            is approved. PDFs only, 4 MB maximum each, up to {MAX_FILES} files per batch.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-5">
@@ -1192,8 +1191,8 @@ export default function UploadTab({
                       {result.failureCount > 0 ? ` · ${result.failureCount} failed` : ''}
                     </h3>
                     <p className="mt-0.5 text-xs text-muted-foreground">
-                      Everything is pending review. An Academic Lead can approve it from the
-                      Review tab, which publishes it to the public vault.
+                      Everything is pending review. An Academic Team member can approve it from
+                      the Review tab, which publishes it to the public vault.
                     </p>
                   </div>
                 </div>

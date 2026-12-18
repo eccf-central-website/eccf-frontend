@@ -851,12 +851,12 @@ Base grant is `admin` only; everything else is a predicate.
 | See drafts and the review queue | ✓ | ✓ | ✓ | ✓ |
 | Upload / edit metadata | ✓ | ✓ | ✓ | ✓ |
 | Submit for review | ✓ | ✓ | ✓ | ✓ |
-| **Approve & publish** | ✓ | ✓ | ✓ | — |
-| Delete or archive | ✓ | ✓ | ✓ | — |
-| Manage courses/faculty taxonomy | ✓ | — | ✓ | — |
-| See audit log | ✓ | ✓ | ✓ | — |
+| **Approve & publish** | ✓ | ✓ | ✓ | ✓ |
+| Delete or archive | ✓ | ✓ | ✓ | ✓ |
+| Manage courses/faculty taxonomy | ✓ | ✓ | ✓ | ✓ |
+| See audit log | ✓ | ✓ | ✓ | ✓ |
 
-Rationale: the Assistant does the labour (upload, tag, sort), the Lead accepts the risk (publish, delete). This is the two-key principle applied to a content pipeline, and it matches the existing `rank: 'assistant'` semantics in the worker schema.
+Both the Academic Team Lead and the Assistant Team Lead hold full vault access — including publishing, archiving and taxonomy management. The earlier two-key restriction on assistants was removed at the product owner's request (2026-12-18).
 
 ### 10.2 RBAC code shape
 
@@ -902,16 +902,7 @@ if (section === 'resources') {
 }
 ```
 
-and in `hasPermission`, an equivalent branch for the five `resources:*` permissions, with `publish`/`delete`/`taxonomy` restricted to `isVaultOverseer(session) || isAcademicTeamLead(session)`.
-
-`isAcademicTeamLead` is `isAcademicTeamMember` **plus** a check that the member is not *only* an assistant:
-
-```ts
-const isAssistantOnly =
-  positions.length > 0 &&
-  positions.every((p) => p.rank === 'assistant') &&
-  !isVaultOverseer(session)
-```
+and in `hasPermission`, all five `resources:*` permissions resolve through `canAccessVault(session)` — leads, assistants, CSGB and Chaplains share full vault access (no reduced assistant tier).
 
 ### 10.3 Dashboard navigation
 
@@ -1201,7 +1192,7 @@ On a 3G campus connection that is roughly a second off time-to-interactive — t
 | Copyright complaint over a paper | Medium | Legal | Takedown SOP in §14.5; `archived` state |
 | Upload endpoint abused to fill storage | Low | 100 GB cap / $0.50/GB | Auth + per-user quota + size cap |
 | Draft leakage via preview | Low for vault, medium generally | Unpublished content exposed | Fix F10 (§12.3) |
-| Staff account takeover | Low | Full vault write | Clerk MFA + audit trail + two-key publish |
+| Staff account takeover | Low | Full vault write | Clerk MFA + audit trail + role-gated publish |
 
 ### 12.2 Upload hardening
 
@@ -1363,7 +1354,7 @@ The repo already has Playwright (`@playwright/test@1.64.1`) and `tests/e2e/`; th
 
 | Case | Assertion |
 |---|---|
-| `approveResource` as Assistant | `{ ok: false }`, no publish, clear message |
+| `approveResource` as Assistant | status `published` (full vault access, same as Lead) |
 | `approveResource` as Lead | status `published`, `reviewedBy` set, tag invalidated |
 | Double approve | idempotent, no duplicate webhook side-effects |
 | Upload 4.1 MB | 413 with the actionable message, no partial document |

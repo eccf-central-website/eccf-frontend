@@ -11,7 +11,7 @@
 import { revalidatePath, revalidateTag } from 'next/cache'
 import { authorize } from '@/lib/dashboard/auth'
 import type { ActionResult } from '@/lib/dashboard/action-result'
-import { isAcademicTeamLead, type AcademicSessionLike } from '@/lib/dashboard/rbac'
+import { canAccessVault, type AcademicSessionLike } from '@/lib/dashboard/rbac'
 import { sanityPrivateClient, sanityWriteClient } from '@/lib/sanity'
 import {
   buildSortKey,
@@ -141,9 +141,12 @@ export async function updateResource(
     const existing = await getExistingResource(id)
     if (!existing) return { ok: false, error: 'That resource no longer exists.' }
 
-    const override = isAcademicTeamLead(session as unknown as AcademicSessionLike)
+    const override = canAccessVault(session as unknown as AcademicSessionLike)
     if (!canEditResource(session, existing, override)) {
-      return { ok: false, error: 'Only the uploader or an Academic Lead can edit this resource.' }
+      return {
+        ok: false,
+        error: 'Only the uploader or an Academic Team member can edit this resource.',
+      }
     }
     if (existing.status === 'archived') {
       return { ok: false, error: 'Restore this archived resource before editing it.' }
@@ -240,9 +243,12 @@ export async function submitForReview(id: string): Promise<ActionResult<{ id: st
   try {
     const existing = await getExistingResource(id)
     if (!existing) return { ok: false, error: 'That resource no longer exists.' }
-    const override = isAcademicTeamLead(session as unknown as AcademicSessionLike)
+    const override = canAccessVault(session as unknown as AcademicSessionLike)
     if (!canEditResource(session, existing, override)) {
-      return { ok: false, error: 'Only the uploader or an Academic Lead can submit this resource.' }
+      return {
+        ok: false,
+        error: 'Only the uploader or an Academic Team member can submit this resource.',
+      }
     }
     if (existing.status === 'published') {
       return { ok: false, error: 'This resource is already published.' }

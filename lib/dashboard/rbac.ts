@@ -461,26 +461,10 @@ export function isVaultOverseer(
 }
 
 /**
- * Academic Team Lead: an Academic Team member who is not *only* an assistant.
- * Overseers always qualify. Assistants upload and edit but cannot publish,
- * delete or manage taxonomy (two-key publishing, SDD §10.1).
+ * Can the session manage the academic vault? Every academic team member —
+ * lead or assistant — has full vault access (upload, review, publish, archive
+ * and taxonomy), as do overseers. The assistant rank is not a reduced tier.
  */
-export function isAcademicTeamLead(
-  session?: AcademicSessionLike | null
-): boolean {
-  if (!session) return false
-  if (isVaultOverseer(session)) return true
-  if (!isAcademicTeamMember(session)) return false
-
-  const approved = (session.access?.positions ?? []).filter((p) => p.status === 'approved')
-  const isAssistantOnly =
-    approved.length > 0 &&
-    approved.every((p) => p.rank === 'assistant') &&
-    !isVaultOverseer(session)
-  return !isAssistantOnly
-}
-
-/** Can the session manage the academic vault section at all? */
 export function canAccessVault(session?: AcademicSessionLike | null): boolean {
   return isVaultOverseer(session) || isAcademicTeamMember(session)
 }
@@ -673,12 +657,8 @@ export function hasPermission(
   }
   if (permission.startsWith('resources:')) {
     if (!session) return role === 'admin'
-    const vaultSession = session as unknown as AcademicSessionLike
-    if (permission === 'resources:upload' || permission === 'resources:review') {
-      return canAccessVault(vaultSession)
-    }
-    // publish / delete / taxonomy: overseers and academic team leads only
-    return isVaultOverseer(vaultSession) || isAcademicTeamLead(vaultSession)
+    // Leads and assistants both hold every vault permission.
+    return canAccessVault(session as unknown as AcademicSessionLike)
   }
   if (permission === 'minutes:manage') {
     return session ? isCSGBMember(session) : role === 'admin'
