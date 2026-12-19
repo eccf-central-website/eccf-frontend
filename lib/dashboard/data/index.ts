@@ -46,6 +46,7 @@ import {
   hasPermission,
   isHallScoped,
   isTeamScoped,
+  isChaplainPrivilegeTitle,
   isCSGBMember,
   isRegularTeamLeader,
 } from '../rbac'
@@ -692,6 +693,9 @@ export async function auditMemberDirectory(
     email?: string
     team?: string
     teams?: string[]
+    role?: string
+    excoPosition?: string
+    positions?: Array<{ office?: string; systemRole?: string; status?: string }>
     memberships?: Array<{ status?: string }>
   }>
 
@@ -704,6 +708,9 @@ export async function auditMemberDirectory(
       teams: (worker.teams || [])
         .map(workerTeamName)
         .filter((team): team is string => Boolean(team)),
+      role: worker.role,
+      excoPosition: worker.excoPosition,
+      positions: worker.positions,
       memberships: worker.memberships,
     }))
   } else {
@@ -713,6 +720,9 @@ export async function auditMemberDirectory(
           _id,
           fullName,
           email,
+          role,
+          excoPosition,
+          "positions": positions[]{ office, systemRole, status },
           "team": coalesce(team->name, team),
           "teams": coalesce(teams[]->name, teams, [])[@ != null],
           "memberships": memberships[]{ status }
@@ -739,7 +749,20 @@ export async function auditMemberDirectory(
       (team): team is string => Boolean(team && team.trim())
     )
     const memberships = row.memberships || []
-    if (teams.length === 0 && memberships.length === 0) {
+
+    // Chaplains are neither students nor operational workers, so they are not
+    // expected to belong to a team or hall. Older dashboard-onboarded records
+    // may store the privilege on `excoPosition` rather than `systemRole`.
+    const isChaplain =
+      row.role === 'chaplain' ||
+      isChaplainPrivilegeTitle(row.excoPosition) ||
+      (row.positions || []).some(
+        (position) =>
+          position.systemRole === 'chaplain' ||
+          (position.status !== 'rejected' && isChaplainPrivilegeTitle(position.office))
+      )
+
+    if (teams.length === 0 && memberships.length === 0 && !isChaplain) {
       addAnomaly(name, 'no team assignment')
     }
 
