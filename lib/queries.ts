@@ -365,6 +365,7 @@ export const SERVICES_QUERY = `
     description,
     tags,
     location,
+    featuredOnVisit,
     order
   }
 `

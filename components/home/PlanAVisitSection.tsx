@@ -9,6 +9,7 @@ export interface ServiceItem {
   badge?: string
   description?: string
   location?: string
+  featuredOnVisit?: boolean
 }
 
 interface Props {
@@ -39,7 +40,9 @@ export default function PlanAVisitSection({
   venueName = DEFAULT_VENUE,
   facultyName = DEFAULT_FACULTY,
 }: Props) {
-  const activeServices = (services?.length ? services : FALLBACK_SERVICES).slice(0, 3)
+  const allServices = services?.length ? services : FALLBACK_SERVICES
+  const featuredServices = allServices.filter((service) => service.featuredOnVisit)
+  const activeServices = (featuredServices.length > 0 ? featuredServices : allServices).slice(0, 3)
   const contactName = contactPerson?.trim() || 'the ECCF team'
   const phoneDigits = (whatsAppNumber || '').replace(/\D/g, '')
   const hasWhatsApp = /^\d{8,15}$/.test(phoneDigits) && phoneDigits !== '2348100000000'

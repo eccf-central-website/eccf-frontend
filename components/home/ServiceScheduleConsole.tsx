@@ -24,6 +24,7 @@ export interface ServiceItem {
   description: string
   tags?: string[]
   location?: string
+  featuredOnVisit?: boolean
 }
 
 interface Props {
