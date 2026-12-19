@@ -884,7 +884,7 @@ How to test:
     suiteName: '5. Leader Dashboard & Daily Tasks',
     section: 'Sermons Vault',
     title: 'Trigger Manual Sermon Sync from Top Bar',
-    description: `Media leaders can force an immediate sync from Spotify and YouTube without waiting for the automatic schedule.
+    description: `Media leaders, CSGB members, and the Fellowship Chaplain can force an immediate sync from Spotify and YouTube without waiting for the automatic schedule.
 
 How to test:
 1. Go to /dashboard/sermons (or look at the dashboard header top bar).

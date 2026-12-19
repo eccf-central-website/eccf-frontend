@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { getSession } from '@/lib/dashboard/auth'
-import { isMediaLeader, requirePermission } from '@/lib/dashboard/rbac'
+import { canAccessSermons, requirePermission } from '@/lib/dashboard/rbac'
 import { encrypt } from '@/lib/encryption'
 import { SERMON_BY_ID_QUERY } from '@/lib/queries'
 import { sanityPrivateClient, sanityWriteClient } from '@/lib/sanity'
@@ -103,7 +103,7 @@ function getReadClient() {
   return sanityPrivateClient.config().token ? sanityPrivateClient : sanityWriteClient
 }
 
-async function verifyMediaLeaderAuth() {
+async function verifySermonDeskAuth() {
   const session = await getSession()
   if (!session && process.env.NODE_ENV === 'production') {
     return { ok: false, error: 'Unauthorized: Authentication required.' } as const
@@ -111,8 +111,11 @@ async function verifyMediaLeaderAuth() {
 
   const role = session?.role ?? 'admin'
 
-  if (session && !isMediaLeader(session) && process.env.NODE_ENV === 'production') {
-    return { ok: false, error: 'Permission denied: Media Team leaders only.' } as const
+  if (session && !canAccessSermons(session) && process.env.NODE_ENV === 'production') {
+    return {
+      ok: false,
+      error: 'Permission denied: Media Team, CSGB, and Chaplain accounts only.',
+    } as const
   }
 
   try {
@@ -245,7 +248,7 @@ export async function fetchYoutubeCaptionsForSermonAction(sermonId: string): Pro
   chunksDone?: number
   totalChunks?: number
 }> {
-  const auth = await verifyMediaLeaderAuth()
+  const auth = await verifySermonDeskAuth()
   if (!auth.ok) {
     return { success: false, error: auth.error }
   }
@@ -465,7 +468,7 @@ export async function uploadSermonCaptionFileAction(formData: FormData): Promise
   error?: string
   warning?: string
 }> {
-  const auth = await verifyMediaLeaderAuth()
+  const auth = await verifySermonDeskAuth()
   if (!auth.ok) {
     return { success: false, error: auth.error }
   }
@@ -594,7 +597,7 @@ export async function removeSermonTranscriptAction(sermonId: string): Promise<{
   error?: string
   warning?: string
 }> {
-  const auth = await verifyMediaLeaderAuth()
+  const auth = await verifySermonDeskAuth()
   if (!auth.ok) {
     return { success: false, error: auth.error }
   }
@@ -678,7 +681,7 @@ export async function pollMissingCaptionsAction(): Promise<{
   error?: string
   warning?: string
 }> {
-  const auth = await verifyMediaLeaderAuth()
+  const auth = await verifySermonDeskAuth()
   if (!auth.ok) {
     return {
       success: false,
@@ -886,7 +889,7 @@ export async function updateAiSearchConfigAction(
   error?: string
   warning?: string
 }> {
-  const auth = await verifyMediaLeaderAuth()
+  const auth = await verifySermonDeskAuth()
   if (!auth.ok) {
     return { success: false, error: auth.error }
   }
@@ -1099,7 +1102,7 @@ export async function saveAiKeyOverrideAction({
   error?: string
   warning?: string
 }> {
-  const auth = await verifyMediaLeaderAuth()
+  const auth = await verifySermonDeskAuth()
   if (!auth.ok) {
     return { success: false, error: auth.error }
   }
@@ -1212,7 +1215,7 @@ export async function clearAiKeyOverrideAction(): Promise<{
   error?: string
   warning?: string
 }> {
-  const auth = await verifyMediaLeaderAuth()
+  const auth = await verifySermonDeskAuth()
   if (!auth.ok) {
     return { success: false, error: auth.error }
   }
@@ -1283,7 +1286,7 @@ export async function clearAiSearchCacheAction(): Promise<{
     staleChangeCount: 0,
   }
 
-  const auth = await verifyMediaLeaderAuth()
+  const auth = await verifySermonDeskAuth()
   if (!auth.ok) {
     return {
       success: false,

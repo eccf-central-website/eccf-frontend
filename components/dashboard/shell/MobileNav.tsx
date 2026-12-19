@@ -164,7 +164,7 @@ export default function MobileNav({
                 />
                 <div className="flex flex-col text-left leading-tight">
                   <span>Settings</span>
-                  <span className="text-xs font-normal text-sidebar-foreground/75">Admin tools</span>
+                  <span className="text-xs font-normal text-sidebar-foreground/75">Preferences</span>
                 </div>
               </Link>
             )}

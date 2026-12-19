@@ -45,9 +45,7 @@ export type DashboardPermission =
   | 'resources:delete'
   | 'resources:taxonomy'
   | 'minutes:manage'
-  | 'workers:import'
   | 'workers:delete'
-  | 'settings:view'
   /** Overview cards that show money totals */
   | 'stats:finance'
   /** Overview cards about people (first-timers, welfare, workers) */
@@ -77,6 +75,7 @@ export interface LeaderPostContext {
     isPrayerCoordinator?: boolean
     isFinance?: boolean
     isCSGB?: boolean
+    isMedia?: boolean
     canApproveExecutives?: boolean
     titles?: string[]
     repsHalls?: string[]
@@ -175,7 +174,9 @@ const SECTION_ACCESS: Record<DashboardSection, readonly WorkerRole[]> = {
   // Base grant is admin-only; the Academic Team and Chaplains pass a predicate
   // inside canAccessSection (ADR-005).
   resources: ['admin'],
-  settings: ['admin'],
+  // Personal preferences: every signed-in dashboard user has their own
+  // Settings page (photo, identity details, theme).
+  settings: ['admin', 'team_lead', 'finance', 'hall_rep'],
 }
 
 const PERMISSIONS: Record<DashboardPermission, readonly WorkerRole[]> = {
@@ -183,7 +184,8 @@ const PERMISSIONS: Record<DashboardPermission, readonly WorkerRole[]> = {
   'finance:create': ['admin', 'finance'],
   'welfare:create': ['admin', 'team_lead'],
   'welfare:resolve': ['admin', 'team_lead'],
-  // ADR-002: manual sync & management is strictly for media team leaders
+  // Sermon desk access is checked with canAccessSermons() (Media leaders,
+  // CSGB members, and the Chaplain); these entries remain the role fallback.
   'sermons:sync': ['admin', 'team_lead'],
   'sermons:manage': ['admin', 'team_lead'],
   'announcements:manage': ['admin', 'team_lead'],
@@ -194,9 +196,7 @@ const PERMISSIONS: Record<DashboardPermission, readonly WorkerRole[]> = {
   'resources:taxonomy': ['admin'],
   'minutes:view': ['admin', 'team_lead', 'finance', 'hall_rep'],
   'minutes:manage': ['admin', 'team_lead'],
-  'workers:import': ['admin'],
   'workers:delete': ['admin'],
-  'settings:view': ['admin'],
   'stats:finance': ['admin', 'finance'],
   'stats:people': ['admin', 'team_lead', 'hall_rep'],
 }
@@ -391,6 +391,34 @@ export function isMediaLeader(
 }
 
 /**
+ * Structure shared by the Sermons desk predicates. `DashboardSession`,
+ * `LeaderPostContext`, and light-weight test fixtures all satisfy it.
+ */
+export interface SermonDeskSession {
+  role?: WorkerRole | string
+  team?: string | null
+  teams?: string[] | null
+  leadingTeam?: string | null
+  excoPosition?: string | null
+  access?: {
+    isMedia?: boolean
+    isChaplain?: boolean
+    isCSGB?: boolean
+    isPrayerCoordinator?: boolean
+    [key: string]: unknown
+  } | null
+}
+
+/**
+ * Sermons dashboard access: Media Team leaders plus CSGB members and the
+ * Fellowship Chaplain (isCSGBMember treats the Chaplain as CSGB-level).
+ */
+export function canAccessSermons(session?: SermonDeskSession | null): boolean {
+  if (!session) return false
+  return isMediaLeader(session) || isCSGBMember(session)
+}
+
+/**
  * Shapes accepted by the Academic Vault predicates. `access.positions` comes
  * from WorkerAccess (lib/dashboard/access.ts); typed structurally here to
  * avoid a circular import between access.ts and rbac.ts.
@@ -540,9 +568,10 @@ interface PrivilegedAccessSession {
 }
 
 /**
- * Settings is deliberately narrower than general CSGB membership.
- * Only the President, the VP Admin (Brothers' Coordinator), or a role
- * explicitly granted `canApproveExecutives` may open the privileged tools.
+ * Privileged workforce administration (offboarding from the Workers
+ * directory) is deliberately narrower than general CSGB membership. Only the
+ * President, the VP Admin (Brothers' Coordinator), or a role explicitly
+ * granted `canApproveExecutives` may perform it.
  */
 export function canManageSettings(session?: PrivilegedAccessSession | null): boolean {
   if (!session) return false
@@ -572,8 +601,8 @@ export function canApproveExecutiveAppointments(
 export function canDeleteWorkers(
   session?: PrivilegedAccessSession | null
 ): boolean {
-  // Offboarding is part of the privileged Settings surface, so it follows the
-  // same narrow gate instead of every CSGB office.
+  // Offboarding lives in the Workers directory and follows the same narrow
+  // gate instead of every CSGB office.
   return canManageSettings(session)
 }
 
@@ -593,6 +622,7 @@ export function canAccessSection(
       isChaplain?: boolean
       isPrayerCoordinator?: boolean
       isCSGB?: boolean
+      isMedia?: boolean
       canApproveExecutives?: boolean
       [key: string]: unknown
     }
@@ -610,14 +640,11 @@ export function canAccessSection(
       Boolean(currentSession?.access?.canApproveExecutives)
     )
   }
-  if (section === 'settings') {
-    return canManageSettings(currentSession)
-  }
   if (section === 'announcements') {
     return isCSGBMember(currentSession)
   }
   if (section === 'sermons') {
-    return isMediaLeader(currentSession)
+    return canAccessSermons(currentSession)
   }
   if (section === 'resources') {
     return canAccessVault(currentSession as unknown as AcademicSessionLike)
@@ -649,9 +676,6 @@ export function hasPermission(
   if (permission === 'workers:delete') {
     return session ? canDeleteWorkers(session) : role === 'admin'
   }
-  if (permission === 'workers:import' || permission === 'settings:view') {
-    return session ? canManageSettings(session) : role === 'admin'
-  }
   if ((permission === 'welfare:create' || permission === 'welfare:resolve') && session) {
     return isWelfareTeamMember(session as unknown as LeaderPostContext)
   }
@@ -665,6 +689,9 @@ export function hasPermission(
   }
   if (permission === 'minutes:view') {
     return SECTION_ACCESS.meetingMinutes.includes(role)
+  }
+  if (permission === 'sermons:sync' || permission === 'sermons:manage') {
+    return session ? canAccessSermons(session) : PERMISSIONS[permission].includes(role)
   }
   return PERMISSIONS[permission].includes(role)
 }

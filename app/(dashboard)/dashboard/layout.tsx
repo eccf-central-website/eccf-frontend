@@ -11,7 +11,7 @@
 import { cookies } from 'next/headers'
 import { isMockAuthEnabled, requireSession } from '@/lib/dashboard/auth'
 import { DEV_MOCK_STATE_COOKIE, getNavigationAttention } from '@/lib/dashboard/data'
-import { canAccessSection, isMediaLeader } from '@/lib/dashboard/rbac'
+import { canAccessSection, canAccessSermons } from '@/lib/dashboard/rbac'
 import { isDevMockState, SIDEBAR_COOKIE } from '@/lib/dashboard/shell'
 import { NAV_ITEMS } from '@/components/dashboard/shell/nav-items'
 import DevSwitcher from '@/components/dashboard/shell/DevSwitcher'
@@ -47,6 +47,7 @@ export default async function DashboardShellLayout({
     (item) => item.section
   )
   const attention = await getNavigationAttention(session)
+  const canSyncSermons = canAccessSermons(session)
   const cookieStore = cookies()
   const sidebarCollapsed = cookieStore.get(SIDEBAR_COOKIE)?.value === 'collapsed'
 
@@ -70,9 +71,8 @@ export default async function DashboardShellLayout({
           team={session.team}
           teams={session.teams}
           excoPosition={session.excoPosition}
-          leadingTeam={session.leadingTeam}
           profileImageUrl={session.profileImageUrl}
-          actions={isMediaLeader(session) ? <SyncSermonsButton /> : undefined}
+          actions={canSyncSermons ? <SyncSermonsButton /> : undefined}
           devTools={devTools}
           attention={attention}
         />
@@ -87,7 +87,7 @@ export default async function DashboardShellLayout({
           sections={sections}
           role={session.role}
           isPresident={Boolean(session.access?.isPresident)}
-          actions={isMediaLeader(session) ? <SyncSermonsButton /> : undefined}
+          actions={canSyncSermons ? <SyncSermonsButton /> : undefined}
           attention={attention}
         />
       </div>

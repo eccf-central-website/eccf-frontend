@@ -5,7 +5,7 @@
 
 **Last verified:** 15 December 2026 against `eccf-frontend` commit `6042eba` and `eccf-backend` commit `4083233`.
 
-> **Revision 2.1.** Checked line-by-line against the latest codebase and Sanity schemas. Additions and corrections over Revision 2.0 include: Message AI Search (`/api/sermons/finder`), YouTube Innertube Android/iOS caption indexing and the disabled `CaptionsOff` CC badge, Spotify for Creators embeds + YouTube `?t=<seconds>&autoplay=1` playback, Sanity-editable `/sermons` hero copy (`siteSettings.sermonsPage*`), case-insensitive paginated Sermon topic pills, the **Updates** homepage tab and `/updates` public route (`/updates/preview`, with permanent `/announcements` → `/updates` redirects), University Staff & optional First-Timers attendance demographics, strict 5-member CSGB board access rules (Assistant Prayer Coordinator scoped to Prayer Team), leadership CSV `RecordSheet` import drawer, Chaplain direct provisioning via CSV import and manual entry (immediate dashboard access, no `/register` needed), executive roster CSV/Excel export, single-token match review (`approveSuggestedExecutiveMatch`), Hall Pastor RBAC isolation, **searchable Sanity-backed university Department and Academic Level fields on worker registration**, **Public Exco sign-up disabled (`/sign-up` → `/login`)**, **Chaplain (Direct Provision) manual entry category with designation field**, **consolidated Export dropdown for roster CSV/Excel**, and **`systemRole` privilege tier field on executive positions/appointments**. Where code and prose disagree, the code is the source of truth.
+> **Revision 2.1.** Checked line-by-line against the latest codebase and Sanity schemas. Additions and corrections over Revision 2.0 include: Message AI Search (`/api/sermons/finder`), YouTube Innertube Android/iOS caption indexing and the disabled `CaptionsOff` CC badge, Spotify for Creators embeds + YouTube `?t=<seconds>&autoplay=1` playback, Sanity-editable `/sermons` hero copy (`siteSettings.sermonsPage*`), case-insensitive paginated Sermon topic pills, the **Updates** homepage tab and `/updates` public route (`/updates/preview`, with permanent `/announcements` → `/updates` redirects), University Staff & optional First-Timers attendance demographics, strict 5-member CSGB board access rules (Assistant Prayer Coordinator scoped to Prayer Team), leadership CSV `RecordSheet` import drawer, Chaplain direct provisioning via CSV import and manual entry (immediate dashboard access, no `/register` needed), executive roster CSV/Excel export, single-token match review (`approveSuggestedExecutiveMatch`), Hall Pastor RBAC isolation, **searchable Sanity-backed university Department and Academic Level fields on worker registration**, **Public Exco sign-up disabled (`/sign-up` → `/login`)**, **Chaplain (Direct Provision) manual entry category with designation field**, **consolidated Export dropdown for roster CSV/Excel**, **`systemRole` privilege tier field on executive positions/appointments**, and **Sermons desk access expanded to Media leaders, CSGB members, and the Fellowship Chaplain**. Where code and prose disagree, the code is the source of truth.
 
 ---
 
@@ -284,7 +284,7 @@ The overview opens as a calm, attention-first **Executive Cockpit**: a date-only
 #### Managing appointments & deletions (President, Vice President, Chaplain, or admin role)
 - **Reviewing pending applications:** Pending positions in **Awaiting Your Decision** open in a slide-over **Review** sheet with an explicit confirmation modal detailing the permission effect before approving or declining.
 - **Manual entry:** Create a single executive or chaplain appointment ad-hoc without a CSV upload (`createManualExecutiveAppointment`). Chaplains use the **"Chaplain (Direct Provision)"** role category with a designation field (e.g. Patron, Grand Pastor, Presiding Pastor) and are provisioned directly as verified worker records with Clerk identity and immediate dashboard access — they do **not** register through `/register`. The rank field is hidden for chaplains (always Lead). Other roles are reserved as `pending_claim` appointments.
-- **Deleting a role:** Every role row carries a **Delete** (`Trash2`) button with a confirmation dialog (`deleteExecutivePosition`). Confirming removes the position from the worker profile **and deletes any linked `executiveAppointment` reservation/claimed docs in the same Sanity transaction** so the role cannot auto-claim on future registration or reconciliation. There is no UI Relieve workflow; verified worker offboarding remains in `/dashboard/settings`.
+- **Deleting a role:** Every role row carries a **Delete** (`Trash2`) button with a confirmation dialog (`deleteExecutivePosition`). Confirming removes the position from the worker profile **and deletes any linked `executiveAppointment` reservation/claimed docs in the same Sanity transaction** so the role cannot auto-claim on future registration or reconciliation. There is no UI Relieve workflow; verified worker offboarding remains in the Workers directory (`/dashboard/workers`).
 - **Import Leadership Roster** — a bulk appointment pipeline from CSV/XLSX hosted inside a slide-over `RecordSheet` drawer:
   1. Upload the spreadsheet. The option **"Include unregistered EXCOs"** (ticked by default) controls what happens to names that match no registered worker: **reserve** the appointment for them rather than skipping. Chaplain rows are detected by name/office and provisioned directly (no student registration required).
   2. Review the interactive **mapping & preview** table before anything saves: matched registered workers vs. **unregistered leaders awaiting registration**, mapped CSGB offices (from the dynamic Sanity `csgbRole` list), halls, and ministry teams; toggle **Lead vs Assistant** rank or deselect specific rows. Single-token name matches are flagged for CSGB review (`approveSuggestedExecutiveMatch`) before claiming. The drawer remains open so you can inspect every mapped row and summary count after saving.
@@ -336,18 +336,18 @@ The Meeting Minutes console supports structured recording, folder organization, 
 4. Any permitted executive can open the reader drawer (**Open**) to review formatted decisions and copy a **Markdown** summary or open a **Print** view.
 
 ### 3.5 Pastoral & Workforce Oversight
-- **Workforce Directory (`/dashboard/workers`):** Fellowship-wide roster for admins; team-scoped for regular team leads; hall-scoped for hall reps; fellowship-wide read-only directory for Media leads. Organized into **Directory**, **Approvals**, and **Email** tabs with a worker detail drawer (`RecordSheet`), approval **Review** + confirmation dialogs, and replacement profile photos.
+- **Workforce Directory (`/dashboard/workers`):** Fellowship-wide roster for admins; team-scoped for regular team leads; hall-scoped for hall reps; fellowship-wide read-only directory for Media leads. Organized into **Directory**, **Approvals**, and **Email** tabs with a worker detail drawer (`RecordSheet`), approval **Review** + confirmation dialogs, and replacement profile photos. Privileged administrators (the President, VP Admin, or an authorised approver) can offboard from the directory drawer: **archive** rejects all positions/memberships and keeps the record, while **permanent delete** also revokes the linked Clerk account and writes a `workerOffboardingAudit` doc.
 - **Prayer Feed (`/dashboard/prayer-requests`):** Confidential petitions submitted through `/connect`; open to the CSGB, the Chaplain, and prayer leadership only (`Open` drawer + `This week` / named filters).
 - **Welfare Hub (`/dashboard/welfare`):** the **Welfare Purse Ledger** plus the **Care Requests** queue; open to the Welfare & Medical team, the CSGB, and the Chaplain only (`Pending` / `Resolved` / `All` tabs + `Open case` confirmation sheet).
 - **First-Timers (`/dashboard/first-timers`):** Campus-wide for admins and outreach leads; hall-scoped for hall reps; `All` / `Needs follow-up` / `Contacted` tabs and a slide-over detail sheet for follow-up notes and attribution.
-- **Settings & Admin Tools (`/dashboard/settings`):** privileged roster import (`Worker CSV Roster`), verified offboarding (`Worker Offboarding`), and directory sync (`Member Directory Sync`) for the President, VP Admin, and authorized executive approvers (`canApproveExecutives`). Offboarding offers two policies: **archive** (rejects all positions/memberships, keeps the record) and **permanent delete** (requires an approved position or archived status; revokes the linked Clerk account and writes a `workerOffboardingAudit` doc). All offboarding writes an audit record (`actor`, `reason`, `approvedPositionCount`, `membershipCount`) and revalidates the dashboard, workers, executives, and settings surfaces.
+- **Settings (`/dashboard/settings`):** personal preferences for every signed-in dashboard user: profile photo updates, identity details (name, email, leadership role, team, hall), and **Light** / **Dark** appearance. Administrative workforce operations live elsewhere: approvals and offboarding are in the Workers directory, and executive roster imports are on `/dashboard/executives`.
 
 ---
 
 ## Chapter 4: Media Team & Content Stewards (Sanity Studio & Sermons)
 
 > [!NOTE]
-> The **Media Team** is the custodian of the public website's text, images, banners, and digital assets via **Sanity Studio** (`https://eccf-backend.sanity.studio`).
+> The **Media Team** is the custodian of the public website's text, images, banners, and digital assets via **Sanity Studio** (`https://eccf-backend.sanity.studio`). CSGB members and the Fellowship Chaplain also have access to the `/dashboard/sermons` desk alongside Media leaders (see §4.8).
 
 ### 4.1 Accessing Sanity Studio
 1. Open `https://eccf-backend.sanity.studio`.
@@ -426,6 +426,7 @@ The Meeting Minutes console supports structured recording, folder organization, 
 2. Add or edit each gathering:
    - **Day of the Week**, **Service Time**, **Service Title**, **Badge / Category Tag**
    - **Service Description**, **Highlight Tags / Focus Points**, **Venue Location**
+   - **Featured on Plan a Visit** — turn on for up to 3 services to pin them in the "Join us this week" card; if none are featured, the first 3 by Display Order are shown
    - **Display Order**
 3. Select **"Publish"**. The homepage renders the schedule in display order.
 
@@ -453,10 +454,10 @@ The Meeting Minutes console supports structured recording, folder organization, 
 > The meeting logistics fields are optional: when filled, the About page's Operational Teams cards show the day/time/venue chip; when left blank the chip is hidden. Weekly public services still live in the **Weekly Fellowship Schedule**.
 
 ### 4.8 Dashboard Sermon Management (`/dashboard/sermons`)
-Access is restricted to **Media leaders**. The check accepts an approved position on a team whose key is `media`/`media-technical` or whose name contains "Media", or a legacy media appointment. The admin role alone does not grant this section, and a CSGB admin without a media position is blocked. Because the check is name-based, an approved position on the **Drama/Creative Media Team** also qualifies.
+Access is open to **Media leaders**, **CSGB members**, and the **Fellowship Chaplain** (`canAccessSermons()`). Media access accepts an approved position on a team whose key is `media`/`media-technical` or whose name contains "Media" (including the **Drama/Creative Media Team**), or a legacy media appointment. CSGB members and the Chaplain pass through `isCSGBMember()` (CSGB offices, role `admin`, and `isChaplain`), so they no longer need a Media Team position to open the Sermons tab. Ordinary team leads without a Media/CSGB/Chaplain grant, Hall Pastors, and Finance remain blocked.
 
 > [!NOTE]
-> If the President needs to manage sermons, add an approved Media Team position for that account; the admin role alone will not open the section.
+> Media leaders, CSGB members, and the Chaplain all get full Sermon desk access — managing sermons, transcripts, AI Search configuration, and RSS sync — from the sidebar or mobile **All** sheet.
 
 1. Open `/dashboard/sermons`.
 2. Select **"New Sermon"**.
@@ -900,7 +901,7 @@ Roles are `admin`, `team_lead`, `finance`, and `hall_rep`. Position flags refine
 | **Workforce Directory** | All | All | Own team | Own team | All (directory) | Team-scoped | Own hall | No |
 | **Verify Team Memberships** | All | All | Own team | Own team | No | No | No | No |
 | **Offboard / Delete Workers** | Yes | Yes | No | No | No | Yes | No | No |
-| **Settings & Admin Tools** | Full | Full (canApproveExecutives) | No | No | No | Delete tools (canApproveExecutives) | No | No |
+| **Settings (personal preferences)** | Own profile | Own profile | Own profile | Own profile | Own profile | Own profile | Own profile | Own profile |
 | **General Service Headcount** | Yes | Yes | Ushering lead only | No | No | No | No | No |
 | **Team Meeting Rosters** | All teams | All teams | Own team | Own team | Own team | No | Team roster view | No |
 | **Finance Ledger** | Full | Full | No | No | No | No | No | **Full** |
@@ -910,7 +911,7 @@ Roles are `admin`, `team_lead`, `finance`, and `hall_rep`. Position flags refine
 | **Prayer Petitions** | Yes | Yes | Prayer team only | No | No | Yes | No | No |
 | **Sunday Announcements** | **Full** | **Full** | CSGB positions only | CSGB positions only | CSGB positions only | CSGB member | No | No |
 | **Meeting Minutes (`/dashboard/minutes`)** | **Full (Read & Write)** | **Full (Read & Write)** | Read-Only (Posted) | Read-Only (Posted) | Read-Only (Posted) | CSGB Read & Write | Read-Only (Posted) | Read-Only (Posted) |
-| **Sermon Management** | Media position only | Media position only | No | No | **Full** | No | No | No |
+| **Sermon Management** | **Full** | **Full** | No | No | **Full** | **Full** | No | No |
 | **QA Portal (`/qa`)** | Public | Public | Public | Public | Public | Public | Public | Public |
 | **Sanity Studio CMS** | Admin | Admin | No | No | **Primary editor** | No | No | No |
 
@@ -920,10 +921,10 @@ Notes:
 - **Finance is now role-scoped**: the `admin` and `finance` roles (plus legacy financial positions) reach the ledger. Being a CSGB flag alone no longer grants finance; President/VP retain it through the admin role, and other CSGB Admins keep it as admins.
 - **Welfare is strictly team-scoped**: the Welfare & Medical team (member, lead, or position text), the CSGB, and the Chaplain. Section access and requester-phone visibility are the same set now.
 - **Prayer is strict as well**: `isPrayerTeamAdmin` (CSGB, admin role, Chaplain, Prayer Coordinator, prayer-team leads). Everyone else — including hall reps and outreach leads — is outside.
-- **Media access** remains position-based (team key `media`/`media-technical` or a team name containing "Media", including Drama/Creative Media); the admin role alone does not grant sermon management. Media leads see the fellowship-wide worker directory (read-only) for birthday and celebration content.
+- **Sermon desk access** (`canAccessSermons`) is open to **Media leaders** (team key `media`/`media-technical` or team name containing "Media", including Drama/Creative Media, or a legacy media appointment), **CSGB members** (`isCSGBMember`, including role `admin` and board offices), and the **Fellowship Chaplain** (`isChaplain`). Media leads still see the fellowship-wide worker directory (read-only) for birthday and celebration content. Ordinary team leads without Media/CSGB/Chaplain privilege remain blocked.
 - **Outreach access** remains a scoped first-timers grant for team leads whose team key/name matches Outreach, Evangelism, or Follow-up.
 - **Hall Reps** are scoped by their approved hall (`hallRef` references the Sanity Halls of Residence table). They see hall workers and hall first-timers, but do not verify team memberships, log general service headcounts, or open welfare/prayer.
-- **Settings & Admin Tools gate** (`canManageSettings`): `isPresident` **or** `isVPAdmin` (VP Admin / Brothers' Coordinator) **or** `canApproveExecutives` (explicit approver flag from a CSGB role or worker-level fallback). General CSGB membership alone does **not** grant Settings access — the Chaplain reaches it only if they hold `canApproveExecutives`.
+- **Worker offboarding gate** (`canManageSettings`): `isPresident` **or** `isVPAdmin` (VP Admin / Brothers' Coordinator) **or** `canApproveExecutives` (explicit approver flag from a CSGB role or worker-level fallback). General CSGB membership alone does **not** grant offboarding — the Chaplain reaches it only if they hold `canApproveExecutives`. Personal Settings (`/dashboard/settings`) itself is open to every signed-in dashboard user.
 - Direct URL access is still guarded even when a navigation item is hidden. Unauthorised attempts show an access-denied response/toast.
 
 ---
@@ -963,7 +964,7 @@ Any other public URL redirects to the homepage instead of a raw 404.
 - `/dashboard/announcements` — Sunday Announcements & Broadcast Engine
 - `/dashboard/minutes` — Meeting Minutes & Secretariat Archive (CSGB Read & Write; EXCO Read-Only when posted)
 - `/dashboard/sermons` — Sermon Management, Transcripts (`CaptionsOff` status badges, Innertube sync, VTT/SRT upload), AI Search Settings & Cache, and RSS Sync
-- `/dashboard/settings` — Settings & Admin Tools (CSV roster import, verified offboarding, directory sync)
+- `/dashboard/settings` — Personal Settings (profile photo, identity details, Light/Dark appearance)
 - `/dashboard/dev/ui-states` — Development-only UI state gallery
 
 ### Backend CMS
@@ -974,7 +975,7 @@ Any other public URL redirects to the homepage instead of a raw 404.
 ## Appendix C: Operational Troubleshooting & FAQ
 
 ### Q1: Why do I get an "Access Denied" toast when clicking a dashboard tab?
-**A:** Your approved positions do not grant that section. Examples: `/dashboard/executives` is for CSGB executives and the Chaplain; `/dashboard/welfare` is for the Welfare & Medical team, the CSGB, and the Chaplain; `/dashboard/prayer-requests` is for prayer leadership, the CSGB, and the Chaplain; `/dashboard/settings` is for the President and CSGB Admins; `/dashboard/sermons` is for Media leaders only (the admin role alone is not enough). Contact the President or Technical Administrator if a position needs to be recorded or corrected.
+**A:** Your approved positions do not grant that section. Examples: `/dashboard/executives` is for CSGB executives and the Chaplain; `/dashboard/welfare` is for the Welfare & Medical team, the CSGB, and the Chaplain; `/dashboard/prayer-requests` is for prayer leadership, the CSGB, and the Chaplain; `/dashboard/settings` is personal preferences for every signed-in user; `/dashboard/sermons` is for Media leaders, CSGB members, and the Chaplain. Contact the President or Technical Administrator if a position needs to be recorded or corrected.
 
 ### Q2: How do I change the photo or headline on the website homepage?
 **A:** In Sanity Studio:

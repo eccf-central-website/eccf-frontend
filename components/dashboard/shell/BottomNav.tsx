@@ -302,7 +302,7 @@ export default function BottomNav({
                         <div className="flex flex-1 flex-col leading-tight">
                           <span>Settings</span>
                           <span className="text-[13px] font-normal text-muted-foreground">
-                            Admin tools
+                            Preferences
                           </span>
                         </div>
                         <ChevronRight

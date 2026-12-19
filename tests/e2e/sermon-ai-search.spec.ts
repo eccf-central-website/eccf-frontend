@@ -5,8 +5,9 @@ import { test, expect, type Page } from '@playwright/test'
  * - Public /sermons: renders inline AI Message Finder, handles ?ai=1 queries,
  *   supports crisis safety guardrails and exact-word search toggle, and opens
  *   the accessible floating <dialog> AI Search modal via bottom-left FAB.
- * - Dashboard /dashboard/sermons: Media Team sees Sermons, Transcripts, and
- *   AI Search tabs, encrypted API key override controls, and cache management.
+ * - Dashboard /dashboard/sermons: Media Team, CSGB members, and the Chaplain
+ *   see Sermons, Transcripts, and AI Search tabs, encrypted API key override
+ *   controls, and cache management; unauthorized roles are redirected.
  * - Mobile & desktop horizontal overflow checks.
  */
 
@@ -149,6 +150,29 @@ test.describe('Sermon AI Message Search & Media Desk', () => {
     await expect(
       page.getByRole('heading', { name: /Saved Searches Cache/i })
     ).toBeVisible()
+  })
+
+  test('CSGB admin reaches Sermons desk while hall reps and finance are redirected', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await signInAs(page, 'admin')
+    await page.goto('/dashboard/sermons', { waitUntil: 'domcontentloaded', timeout: 60_000 })
+
+    await expect(page.getByRole('heading', { name: 'Sermons', level: 1 })).toBeVisible({
+      timeout: 30_000,
+    })
+    await expect(page.locator('aside a[href="/dashboard/sermons"]')).toBeVisible()
+    await expect(page.getByRole('button', { name: /Sync Sermons/i }).first()).toBeVisible()
+
+    for (const role of ['hall_rep', 'finance'] as const) {
+      await page.context().clearCookies()
+      await signInAs(page, role)
+      await page.goto('/dashboard/sermons', { waitUntil: 'domcontentloaded', timeout: 60_000 })
+      // Next streams the shell first and resolves the RSC redirect on the client.
+      await expect(page).toHaveURL(/\/dashboard(?:\?.*)?$/, { timeout: 20_000 })
+      await expect(page.locator('aside a[href="/dashboard/sermons"]')).toHaveCount(0)
+    }
   })
 
   test('Public /sermons and /dashboard/sermons fit 390px mobile viewport without horizontal overflow', async ({

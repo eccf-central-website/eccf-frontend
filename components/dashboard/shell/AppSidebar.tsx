@@ -4,7 +4,7 @@
  * Implements the calm, grouped executive cockpit layout:
  * - Compact vertical rhythm keeping all groups + footer scroll-free at 900px height.
  * - Semantic destination groups (Today, People, Care & services, Stewardship) at 44px row height.
- * - Pinned 44px Settings link with "Admin tools" sublabel in the footer.
+ * - Pinned 44px Settings link with "Preferences" sublabel in the footer.
  * - Icon-only 44px collapse trigger; in collapsed rail mode (68px), labels are hidden
  *   and icons center inside 44px hit targets with accessible tooltips.
  */
@@ -203,11 +203,11 @@ export default function AppSidebar({ sections, defaultCollapsed, attention }: Ap
                 />
                 <div className={cn('flex flex-col text-left leading-tight', collapsed && 'sr-only')}>
                   <span>Settings</span>
-                  <span className="text-xs text-sidebar-foreground/75 font-normal">Admin tools</span>
+                  <span className="text-xs text-sidebar-foreground/75 font-normal">Preferences</span>
                 </div>
               </Link>
             </TooltipTrigger>
-            {collapsed && <TooltipContent side="right">Settings (Admin tools)</TooltipContent>}
+            {collapsed && <TooltipContent side="right">Settings (Preferences)</TooltipContent>}
           </Tooltip>
         )}
 

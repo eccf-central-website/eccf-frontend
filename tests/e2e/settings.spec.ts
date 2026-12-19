@@ -1,114 +1,123 @@
 import { test, expect, type Page } from '@playwright/test'
 
 /**
- * Settings is the only privileged surface: worker CSV ingestion, approved
- * worker offboarding, and directory sync. Non-admins are bounced back to the
- * overview with an explanatory toast.
+ * Settings is now a personal preferences surface open to every signed-in
+ * dashboard user: profile photo, identity details, and appearance theme.
+ * Workforce operations (roster CSV import, offboarding, directory sync) were
+ * removed from Settings; offboarding lives in the Workers directory.
  */
 
 const BASE_URL = 'http://localhost:3000'
+
+// 1x1 transparent PNG, enough to exercise the client-side compression canvas.
+const TINY_PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+  'base64'
+)
 
 async function signInAs(page: Page, role: string) {
   await page.context().addCookies([{ name: 'eccf-dev-role', value: role, url: BASE_URL }])
 }
 
 async function openSettings(page: Page) {
-  await page.goto('/dashboard/settings')
-  await expect(page.getByRole('heading', { name: /Settings & Admin Tools/i })).toBeVisible()
+  await page.goto('/dashboard/settings', { waitUntil: 'domcontentloaded' })
+  await expect(page.getByRole('heading', { name: 'Settings', level: 1 })).toBeVisible({
+    timeout: 30_000,
+  })
 }
 
 test.describe.configure({ timeout: 90_000 })
 
-test.describe('Settings access and tools', () => {
-  test('non-admin is redirected with a denial toast', async ({ page }) => {
+test.describe('Personal Settings', () => {
+  test('every dashboard role can open Settings', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
-    await signInAs(page, 'team_lead')
 
-    await page.goto('/dashboard/settings', { waitUntil: 'domcontentloaded' })
-
-    await expect(page.getByText("You don't have access to Settings.")).toBeVisible({
-      timeout: 20_000,
-    })
-    await expect(page).toHaveURL(/\/dashboard$/)
-    await expect(page.getByRole('heading', { name: /Settings & Admin Tools/i })).toHaveCount(0)
+    for (const role of ['admin', 'team_lead', 'hall_rep', 'finance'] as const) {
+      await page.context().clearCookies()
+      await signInAs(page, role)
+      await openSettings(page)
+      await expect(page).toHaveURL(/\/dashboard\/settings$/)
+    }
   })
 
-  test('admin sees all three tools at 44px control height', async ({ page }) => {
+  test('Settings exposes no privileged roster tools', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await signInAs(page, 'admin')
     await openSettings(page)
 
-    const tabs = page.locator('main').getByRole('button', {
-      name: /Worker CSV Roster|Worker Offboarding|Member Directory Sync/i,
-    })
-    await expect(tabs).toHaveCount(3)
+    await expect(
+      page.getByRole('button', {
+        name: /Worker CSV Roster|Worker Offboarding|Member Directory Sync/i,
+      })
+    ).toHaveCount(0)
+    await expect(page.getByText(/Settings & Admin Tools/i)).toHaveCount(0)
+    await expect(page.getByText(/Member Directory Sync/i)).toHaveCount(0)
+  })
 
-    const heights = await tabs.evaluateAll((buttons) =>
-      buttons.map((button) => Math.round(button.getBoundingClientRect().height))
-    )
-    expect(heights.every((height) => height >= 44)).toBe(true)
+  test('profile card shows identity details and 44px photo control', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await signInAs(page, 'admin')
+    await openSettings(page)
 
-    await page.getByRole('button', { name: /Worker Offboarding/i }).click()
-    await expect(page.locator('#worker-select')).toBeVisible()
+    const main = page.locator('main')
+    await expect(main.getByText('Osaro Igbinedion', { exact: true })).toBeVisible()
+    await expect(main.getByText('admin@eccf.org', { exact: true })).toBeVisible()
+    await expect(main.getByText('Leadership role', { exact: true })).toBeVisible()
+
+    const changePhoto = page.getByRole('button', { name: 'Change photo' })
+    await expect(changePhoto).toBeVisible()
+    // 44px on touch layouts, 40px from the md breakpoint (matches dashboard controls).
     expect(
-      await page.locator('#worker-select').evaluate((el) => Math.round(el.getBoundingClientRect().height))
-    ).toBe(44)
+      await changePhoto.evaluate((button) => Math.round(button.getBoundingClientRect().height))
+    ).toBeGreaterThanOrEqual(40)
   })
 
-  test('CSV preview handles quoted commas, CRLF, and a BOM', async ({ page }) => {
+  test('theme choice persists across reloads', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await signInAs(page, 'admin')
     await openSettings(page)
 
-    const csv = [
-      '\uFEFF"Full Name",Email,Phone,Team,Hall',
-      '"Okafor, Chidi",chidi.okafor@example.com,08030000000,Choir,Hall A',
-      '"Eze, Amaka",amaka.eze@example.com,08030000001,Media,Hall B',
-    ].join('\r\n')
+    const html = page.locator('html')
+    // Dashboard routes default to dark when nothing is stored yet.
+    await expect(html).toHaveClass(/dark/)
 
-    await page.setInputFiles('#csv-upload', {
-      name: 'workers.csv',
-      mimeType: 'text/csv',
-      buffer: Buffer.from(csv, 'utf8'),
+    // Retry the click until React hydration has attached the handler.
+    await expect(async () => {
+      await page.getByRole('button', { name: /^Light/ }).click()
+      await expect(html).not.toHaveClass(/dark/, { timeout: 2000 })
+    }).toPass({ timeout: 30_000 })
+
+    await page.reload({ waitUntil: 'domcontentloaded' })
+    await expect(html).not.toHaveClass(/dark/)
+
+    await expect(async () => {
+      await page.getByRole('button', { name: /^Dark/ }).click()
+      await expect(html).toHaveClass(/dark/, { timeout: 2000 })
+    }).toPass({ timeout: 30_000 })
+  })
+
+  test('profile photo can be updated from Settings', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await signInAs(page, 'admin')
+    await openSettings(page)
+
+    await expect(async () => {
+      await page.getByRole('button', { name: 'Change photo' }).click()
+      await expect(page.getByRole('dialog')).toBeVisible({ timeout: 2000 })
+    }).toPass({ timeout: 30_000 })
+    await expect(page.getByText('Update Profile Picture')).toBeVisible()
+
+    await page.getByLabel('Choose profile picture file').setInputFiles({
+      name: 'portrait.png',
+      mimeType: 'image/png',
+      buffer: TINY_PNG,
     })
 
-    await expect(page.getByText('Ready to import 2 workers')).toBeVisible()
-    const preview = page.locator('main').getByText('Okafor, Chidi', { exact: true })
-    await expect(preview).toBeVisible()
-    await expect(page.locator('main').getByText('Eze, Amaka', { exact: true })).toBeVisible()
-    await expect(page.getByText('Confirm & Ingest 2 Workers')).toBeEnabled()
-  })
+    await expect(page.getByText(/Ready to save/)).toBeVisible()
 
-  test('offboarding an approved worker removes them from the Executives roster', async ({
-    page,
-  }, testInfo) => {
-    // Mutates the shared mock roster; run once on desktop and absorb repeat
-    // runs after the leader has already been archived.
-    test.skip(testInfo.project.name !== 'desktop-chrome', 'Destructive roster test runs once.')
-
-    await page.setViewportSize({ width: 1440, height: 900 })
-    await signInAs(page, 'admin')
-    await openSettings(page)
-
-    await page.getByRole('button', { name: /Worker Offboarding/i }).click()
-
-    const option = page.locator('#worker-select option', { hasText: 'Tobi Adebayo' })
-    test.skip((await option.count()) === 0, 'Tobi Adebayo is already offboarded on this server.')
-
-    await page.locator('#worker-select').selectOption({ label: 'Tobi Adebayo (Media)' })
-    await page.getByLabel(/Type Tobi Adebayo to confirm/i).fill('Tobi Adebayo')
-
-    const archive = page.getByRole('button', { name: /Archive Worker Record/i })
-    await expect(archive).toBeEnabled()
-    await archive.click()
-
-    await expect(page.getByText(/has been archived and permissions revoked/i)).toBeVisible({
+    await page.getByRole('button', { name: 'Save Photo' }).click()
+    await expect(page.getByText('Profile picture updated successfully!')).toBeVisible({
       timeout: 20_000,
     })
-
-    await page.goto('/dashboard/executives')
-    await expect(page.getByRole('heading', { name: /Executive Council/i })).toBeVisible()
-    await expect(page.locator('main h4').filter({ hasText: 'Tobi Adebayo' })).toHaveCount(0)
-    await expect(page.locator('main h4').filter({ hasText: 'Osaro Igbinedion' })).toBeVisible()
   })
 })

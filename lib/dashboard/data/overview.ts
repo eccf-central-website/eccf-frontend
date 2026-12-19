@@ -13,7 +13,6 @@ import type { ECCFSession, SafeFirstTimer, SafeWelfareRequest } from '@/types'
 import { canAccessSection, SECTION_PATHS } from '../rbac'
 import { lagosDaysAgo } from '../dates'
 import {
-  auditMemberDirectory,
   countUnregisteredExecutiveAppointments,
   listFirstTimers,
   listWelfare,
@@ -175,30 +174,7 @@ export async function getLiveAttentionItems(
     }
   }
 
-  // 3. Member directory anomalies (privileged Settings surfaces only).
-  if (canAccessSection(session.role, 'settings', session)) {
-    try {
-      const audit = await auditMemberDirectory(session)
-      if (audit.pendingAnomalies > 0) {
-        items.push({
-          id: 'member-directory',
-          title: `${audit.pendingAnomalies} member record${audit.pendingAnomalies === 1 ? '' : 's'} need attention`,
-          detail:
-            'Missing contact details, unassigned members, or memberships awaiting verification in the directory.',
-          age: 'Sync',
-          urgency: 'normal',
-          href: SECTION_PATHS.settings,
-          actionLabel: 'Open settings',
-          iconName: 'Users',
-        })
-      }
-    } catch (err) {
-      console.error('[getLiveAttentionItems] Member directory audit failed:', err)
-      failedSources.push('member directory')
-    }
-  }
-
-  // 4. Welfare cases (Pastoral & welfare desk)
+  // 3. Welfare cases (Pastoral & welfare desk)
   if (canAccessSection(session.role, 'welfare', session)) {
     try {
       const welfare = await listWelfare(session)
@@ -221,7 +197,7 @@ export async function getLiveAttentionItems(
     }
   }
 
-  // 5. First-timers needing contact (First-timers team & hall reps)
+  // 4. First-timers needing contact (First-timers team & hall reps)
   if (canAccessSection(session.role, 'firstTimers', session)) {
     try {
       const firstTimers = await listFirstTimers(session)

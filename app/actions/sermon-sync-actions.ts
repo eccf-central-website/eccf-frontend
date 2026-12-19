@@ -1,7 +1,7 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { requirePermission, isMediaLeader } from '@/lib/dashboard/rbac'
+import { canAccessSermons, requirePermission } from '@/lib/dashboard/rbac'
 import { getSession } from '@/lib/dashboard/auth'
 import { runSermonSync } from '@/lib/sermonSync'
 
@@ -11,12 +11,15 @@ export async function syncSermonsAction() {
     return { success: false, error: 'Unauthorized: Authentication required.' }
   }
 
-  if (!isMediaLeader(session)) {
-    return { success: false, error: 'Permission denied: Exclusive to Media Team excos.' }
+  if (!canAccessSermons(session)) {
+    return {
+      success: false,
+      error: 'Permission denied: Available to Media Team, CSGB, and Chaplain accounts.',
+    }
   }
 
   try {
-    requirePermission(session.role, 'sermons:sync')
+    requirePermission(session.role, 'sermons:sync', session)
   } catch (e) {
     return { success: false, error: (e as Error).message }
   }

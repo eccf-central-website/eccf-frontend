@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { sanityPrivateClient, sanityWriteClient } from '@/lib/sanity'
 import { getSession } from '@/lib/dashboard/auth'
-import { isMediaLeader, requirePermission } from '@/lib/dashboard/rbac'
+import { canAccessSermons, requirePermission } from '@/lib/dashboard/rbac'
 import { DEFAULT_AI_SEARCH_CONFIG } from '@/lib/sermon-ai/defaults'
 import { invalidatePublicAiConfigCache } from '@/lib/sermon-ai/finder'
 import {
@@ -148,7 +148,7 @@ async function syncSegmentMetadataForSermon(
   }
 }
 
-async function verifyMediaLeaderAuth() {
+async function verifySermonDeskAuth() {
   const session = await getSession()
   if (!session && process.env.NODE_ENV === 'production') {
     return { ok: false, error: 'Unauthorized: Authentication required.' } as const
@@ -156,8 +156,11 @@ async function verifyMediaLeaderAuth() {
 
   const role = session?.role ?? 'admin'
 
-  if (session && !isMediaLeader(session) && process.env.NODE_ENV === 'production') {
-    return { ok: false, error: 'Permission denied: Media Team leaders only.' } as const
+  if (session && !canAccessSermons(session) && process.env.NODE_ENV === 'production') {
+    return {
+      ok: false,
+      error: 'Permission denied: Media Team, CSGB, and Chaplain accounts only.',
+    } as const
   }
 
   try {
@@ -180,7 +183,7 @@ export async function createSermon(input: SermonInput): Promise<{
   error?: string
   warning?: string
 }> {
-  const auth = await verifyMediaLeaderAuth()
+  const auth = await verifySermonDeskAuth()
   if (!auth.ok) {
     return { success: false, error: auth.error }
   }
@@ -294,7 +297,7 @@ export async function updateSermon(
   id: string,
   input: Partial<SermonInput>
 ): Promise<{ success: boolean; error?: string; warning?: string }> {
-  const auth = await verifyMediaLeaderAuth()
+  const auth = await verifySermonDeskAuth()
   if (!auth.ok) {
     return { success: false, error: auth.error }
   }
@@ -475,7 +478,7 @@ export async function updateSermon(
  * Delete a sermon vault record and any child `sermonSegment` documents.
  */
 export async function deleteSermon(id: string): Promise<{ success: boolean; error?: string; warning?: string }> {
-  const auth = await verifyMediaLeaderAuth()
+  const auth = await verifySermonDeskAuth()
   if (!auth.ok) {
     return { success: false, error: auth.error }
   }

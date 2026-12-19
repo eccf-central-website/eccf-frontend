@@ -12,7 +12,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { ChevronRight } from 'lucide-react'
 import type { WorkerRole } from '@/types'
-import { SECTION_PATHS, sectionForPath, isMediaTeam, type DashboardSection } from '@/lib/dashboard/rbac'
+import { SECTION_PATHS, sectionForPath, type DashboardSection } from '@/lib/dashboard/rbac'
 import type { NavigationAttention } from '@/lib/dashboard/types'
 import MobileNav from './MobileNav'
 import UserMenu from './UserMenu'
@@ -26,7 +26,6 @@ interface TopBarProps {
   team: string
   teams?: string[]
   excoPosition?: string
-  leadingTeam?: string
   profileImageUrl?: string
   /** Right-side page/global actions, e.g. "Sync sermons". */
   actions?: React.ReactNode
@@ -42,7 +41,6 @@ export default function TopBar({
   team,
   teams,
   excoPosition,
-  leadingTeam,
   profileImageUrl,
   actions,
   devTools,
@@ -52,9 +50,6 @@ export default function TopBar({
   const section = sectionForPath(pathname || '') ?? 'overview'
   const title = navItemForSection(section).label
   const SectionIcon = navItemForSection(section).icon
-  const isMediaLeaderUser =
-    isMediaTeam({ team, teams, excoPosition, leadingTeam }) &&
-    (role === 'team_lead' || role === 'admin')
 
   return (
     <header className="sticky top-0 z-40 flex h-16 shrink-0 items-center gap-2 bg-background/90 px-3 backdrop-blur supports-[backdrop-filter]:bg-background/75 sm:px-4 lg:px-6">
@@ -92,7 +87,7 @@ export default function TopBar({
       </div>
 
       <div className="flex shrink-0 items-center gap-2">
-        {isMediaLeaderUser && actions && <div className="hidden sm:block">{actions}</div>}
+        {actions && <div className="hidden sm:block">{actions}</div>}
         <UserMenu
           name={name}
           email={email}

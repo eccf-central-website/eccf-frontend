@@ -1,7 +1,7 @@
 /**
  * Sermon Vault and Media Management Desk — /dashboard/sermons
  *
- * Restricted exclusively to Media Team leaders (team leads and admins).
+ * Available to Media Team leaders, CSGB members, and the Fellowship Chaplain.
  * Allows full curation of sermons, transcript caption indexing, AI Search
  * configuration, and automated RSS synchronization with Spotify & YouTube.
  */
@@ -18,7 +18,7 @@ export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
 export default async function SermonsDashboardPage() {
-  // Layer 1 RBAC: Strict Access Restriction for Media Team leaders
+  // Layer 1 RBAC: Media leaders, CSGB members, and Chaplains
   await requireSection('sermons')
 
   const { sermons, aiConfig, secretStatus, cacheStats } =

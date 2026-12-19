@@ -196,13 +196,16 @@ Verify each role logs in and sees **only** their permitted sections in navigatio
 | **Prayer Requests** (`/dashboard/prayer-requests`) | Global | Prayer Team Only | Restricted (403) | Restricted (403) |
 | **Announcements** (`/dashboard/announcements`) | Full Access | CSGB Positions Only | Restricted (403) | Restricted (403) |
 | **Meeting Minutes** (`/dashboard/minutes`) | Full Read/Write + Drafts | Read-Only (Posted Only) | Read-Only (Posted Only) | Read-Only (Posted Only) |
-| **Sermons** (`/dashboard/sermons`) | Media Position Only | Media Team Only | Restricted (403) | Restricted (403) |
-| **Settings** (`/dashboard/settings`) | Full Admin Tools | Restricted (Redirect) | Restricted (Redirect) | Restricted (Redirect) |
+| **Sermons** (`/dashboard/sermons`) | Full (CSGB) | Media Team Only | Restricted (403) | Restricted (403) |
+| **Settings** (`/dashboard/settings`) | Personal Preferences | Personal Preferences | Personal Preferences | Personal Preferences |
+
+> **Chaplain:** Fellowship Chaplain accounts also have full Sermons desk access; ordinary team leads without a Media/CSGB/Chaplain grant remain restricted.
 
 ### 4.1 CSGB Admin Testing
-- [ ] Admin navigation sidebar displays all permitted modules (plus pinned Settings for President/VP Admin/authorized approvers).
+- [ ] Admin navigation sidebar displays all permitted modules (plus pinned Settings, which is available to every signed-in user).
 - [ ] Directly accessing any `/dashboard/*` route succeeds with status 200.
 - [ ] Strictly 5 board positions (`President`, two `Vice Presidents`, `General Secretary`, `Prayer Coordinator`) carry CSGB scope; **Assistant Prayer Coordinator** or assistant CSGB roles are scoped to Prayer Team rather than full CSGB access.
+- [ ] CSGB admin sees the **Sermons** tab in the sidebar and mobile **All** sheet and can open `/dashboard/sermons` without holding a Media Team position.
 - [ ] Full create, update, and resolve permissions active.
 
 ### 4.2 Outreach Team Leader Testing
@@ -283,11 +286,19 @@ Verify each role logs in and sees **only** their permitted sections in navigatio
   - [ ] Calling any mutation action (`createMeetingMinute`, `updateMeetingMinute`, `deleteMeetingMinute`, etc.) as a non-CSGB EXCO fails with an authorization error.
 
 ### 5.8 Sermons, Transcripts & AI Search Desk (`/dashboard/sermons`)
-- [ ] Media Team users see **Sermons**, **Transcripts**, and **AI Search** tabs; non-Media admins without a Media position are denied access.
+- [ ] Media Team, CSGB member, and Fellowship Chaplain accounts see **Sermons**, **Transcripts**, and **AI Search** tabs; ordinary team leads without Media/CSGB/Chaplain privilege, Hall Reps, and Finance are denied access.
 - [ ] Unavailable sermon captions display a disabled CC icon badge (`CaptionsOff`) with accessible screen-reader text instead of raw placeholder text.
 - [ ] **Transcripts** tab lists `Ready`, `Waiting`, and `Unavailable` KPI counts and **Check for captions now** indexes YouTube captions into `sermonSegment` documents.
 - [ ] **AI Search** tab manages public prompts/limits, **Encrypted Key Override** (write-only `password` input stored in `drafts.aiSearchSecret`), and **Saved Searches Cache** clearing.
 - [ ] Automated suite `npx playwright test tests/e2e/sermon-ai-search.spec.ts --workers=1` passes on mobile (`390x844`) and desktop (`1440x900`) viewports without horizontal overflow.
+
+### 5.9 Personal Settings (`/dashboard/settings`)
+- [ ] Every signed-in role (`admin`, `team_lead`, `hall_rep`, `finance`) can open Settings; no role is redirected.
+- [ ] **Profile** shows the signed-in user's name, email, leadership role, team, hall, and account type, with a 44px/touch-friendly **Change photo** control.
+- [ ] **Change photo** opens the shared profile picture dialog; selecting a JPG/PNG/WebP previews it, **Save Photo** persists it, and the avatar updates.
+- [ ] **Appearance** offers **Light** and **Dark** options; the choice applies immediately and survives a reload (`eccf_dashboard_theme`).
+- [ ] No roster CSV import, worker offboarding, or member directory sync controls are present in Settings; offboarding is exercised from the Workers directory instead.
+- [ ] Automated suite `npx playwright test tests/e2e/settings.spec.ts --project=desktop-chrome` passes.
 
 ---
 

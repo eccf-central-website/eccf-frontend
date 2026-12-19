@@ -46,7 +46,6 @@ import {
   hasPermission,
   isHallScoped,
   isTeamScoped,
-  isChaplainPrivilegeTitle,
   isCSGBMember,
   isRegularTeamLeader,
 } from '../rbac'
@@ -658,124 +657,6 @@ export async function listAnnouncements(session: ECCFSession): Promise<Announcem
     console.error('[listAnnouncements] Sanity fetch error, falling back to mock fixtures:', err)
     return MOCK_ANNOUNCEMENTS
   }
-}
-
-export interface MemberDirectoryAudit {
-  scanned: number
-  pendingAnomalies: number
-  details: string[]
-}
-
-function workerTeamName(value: unknown): string | undefined {
-  if (typeof value === 'string') return value
-  if (value && typeof value === 'object' && 'name' in value) {
-    const name = (value as { name?: unknown }).name
-    return typeof name === 'string' ? name : undefined
-  }
-  return undefined
-}
-
-/**
- * Live member-directory audit. Reports missing contact details, missing team
- * assignments, and memberships still awaiting verification. Used by both the
- * Settings sync action and the overview attention queue.
- */
-export async function auditMemberDirectory(
-  session: ECCFSession
-): Promise<MemberDirectoryAudit> {
-  if (!canAccessSection(session.role, 'settings', session)) {
-    throw new Error('Access denied: privileged Settings access required')
-  }
-
-  let rows: Array<{
-    _id: string
-    fullName?: string
-    email?: string
-    team?: string
-    teams?: string[]
-    role?: string
-    excoPosition?: string
-    positions?: Array<{ office?: string; systemRole?: string; status?: string }>
-    memberships?: Array<{ status?: string }>
-  }>
-
-  if (dataSource() === 'mock') {
-    rows = (await fromMock(MOCK_WORKERS, [])).map((worker) => ({
-      _id: worker._id,
-      fullName: worker.fullName,
-      email: worker.email,
-      team: workerTeamName(worker.team),
-      teams: (worker.teams || [])
-        .map(workerTeamName)
-        .filter((team): team is string => Boolean(team)),
-      role: worker.role,
-      excoPosition: worker.excoPosition,
-      positions: worker.positions,
-      memberships: worker.memberships,
-    }))
-  } else {
-    try {
-      rows = await sanityPrivateClient.fetch(
-        `*[_type == "worker" && !(_id in path("drafts.**")) && coalesce(status, "active") != "archived"]{
-          _id,
-          fullName,
-          email,
-          role,
-          excoPosition,
-          "positions": positions[]{ office, systemRole, status },
-          "team": coalesce(team->name, team),
-          "teams": coalesce(teams[]->name, teams, [])[@ != null],
-          "memberships": memberships[]{ status }
-        }`
-      )
-    } catch (err) {
-      console.error('[auditMemberDirectory] Sanity fetch error:', err)
-      throw new Error('Could not read the member directory.')
-    }
-  }
-
-  let pendingAnomalies = 0
-  const details: string[] = []
-  const addAnomaly = (name: string, message: string) => {
-    pendingAnomalies++
-    if (details.length < 20) details.push(`${name}: ${message}`)
-  }
-
-  for (const row of rows) {
-    const name = row.fullName?.trim() || 'Unnamed worker'
-    if (!row.email?.trim()) addAnomaly(name, 'missing email address')
-
-    const teams = [row.team, ...(row.teams || [])].filter(
-      (team): team is string => Boolean(team && team.trim())
-    )
-    const memberships = row.memberships || []
-
-    // Chaplains are neither students nor operational workers, so they are not
-    // expected to belong to a team or hall. Older dashboard-onboarded records
-    // may store the privilege on `excoPosition` rather than `systemRole`.
-    const isChaplain =
-      row.role === 'chaplain' ||
-      isChaplainPrivilegeTitle(row.excoPosition) ||
-      (row.positions || []).some(
-        (position) =>
-          position.systemRole === 'chaplain' ||
-          (position.status !== 'rejected' && isChaplainPrivilegeTitle(position.office))
-      )
-
-    if (teams.length === 0 && memberships.length === 0 && !isChaplain) {
-      addAnomaly(name, 'no team assignment')
-    }
-
-    const pendingMemberships = memberships.filter((membership) => membership.status === 'pending')
-    if (pendingMemberships.length > 0) {
-      addAnomaly(
-        name,
-        `${pendingMemberships.length} membership${pendingMemberships.length > 1 ? 's' : ''} awaiting verification`
-      )
-    }
-  }
-
-  return { scanned: rows.length, pendingAnomalies, details }
 }
 
 /** Count reserved executive appointments still waiting for the leader to register. */

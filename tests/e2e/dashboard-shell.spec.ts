@@ -2,8 +2,8 @@ import { test, expect, type Page } from '@playwright/test'
 
 /**
  * Shell regression coverage for the two navigation surfaces:
- * - lg+ sidebar: ten flat destinations at 44px with no scrollbar and a
- *   pinned 44px Settings footer.
+ * - lg+ sidebar: every permitted destination at 44px with a pinned 44px
+ *   Settings footer (admin sees all twelve sections).
  * - phone bottom bar: four role-prioritised links plus All, with the active
  *   tab styled by colour/weight rather than a filled background.
  */
@@ -22,7 +22,7 @@ async function waitForDashboard(page: Page) {
 test.describe.configure({ timeout: 90_000 })
 
 test.describe('Dashboard shell navigation', () => {
-  test('desktop sidebar is flat, scroll-free, and pins Settings', async ({ page }) => {
+  test('desktop sidebar lists every section and pins Settings', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await signInAs(page)
     await page.goto('/dashboard')
@@ -32,7 +32,7 @@ test.describe('Dashboard shell navigation', () => {
     await expect(sidebar).toBeVisible()
 
     const flatLinks = sidebar.locator('nav[aria-label="Dashboard"] a')
-    await expect(flatLinks).toHaveCount(10)
+    await expect(flatLinks).toHaveCount(12)
     await expect(flatLinks.locator('span.truncate')).toHaveText([
       'Overview',
       'Executives',
@@ -41,9 +41,11 @@ test.describe('Dashboard shell navigation', () => {
       'Attendance',
       'Welfare',
       'Prayer Requests',
+      'Academic Vault',
       'Finance',
       'Announcements',
       'Meeting Minutes',
+      'Sermons',
     ])
 
     // Settings must not also appear inside the flat list.
@@ -54,16 +56,23 @@ test.describe('Dashboard shell navigation', () => {
     )
     expect(rowHeights.every((height) => height === 44)).toBe(true)
 
-    const navScrolls = await sidebar
+    // Twelve destinations can exceed a 900px viewport; when they do the nav
+    // must scroll inside the sidebar instead of clipping destinations.
+    const navMetrics = await sidebar
       .locator('nav[aria-label="Dashboard"]')
-      .evaluate((nav) => nav.scrollHeight > nav.clientHeight + 1)
-    expect(navScrolls).toBe(false)
+      .evaluate((nav) => ({
+        scrolls: nav.scrollHeight > nav.clientHeight + 1,
+        overflowY: getComputedStyle(nav).overflowY,
+      }))
+    if (navMetrics.scrolls) {
+      expect(navMetrics.overflowY).toBe('auto')
+    }
 
     const settings = sidebar.locator('a[href="/dashboard/settings"]')
     await expect(settings).toHaveCount(1)
     await expect(settings).toBeVisible()
     await expect(settings).toContainText('Settings')
-    await expect(settings).toContainText('Admin tools')
+    await expect(settings).toContainText('Preferences')
 
     const pinned = await settings.evaluate((link) => {
       const linkBox = link.getBoundingClientRect()
@@ -164,7 +173,7 @@ test.describe('Dashboard shell navigation', () => {
 
     const sheetNav = page.locator('nav[aria-label="All dashboard destinations"]')
     const rows = sheetNav.getByRole('link')
-    await expect(rows).toHaveCount(11)
+    await expect(rows).toHaveCount(13)
 
     const rowHeights = await rows.evaluateAll((links) =>
       links.map((link) => Math.round(link.getBoundingClientRect().height))
@@ -177,6 +186,6 @@ test.describe('Dashboard shell navigation', () => {
     const settings = sheetNav.locator('a[href="/dashboard/settings"]')
     await expect(settings).toHaveCount(1)
     await expect(settings).toContainText('Settings')
-    await expect(settings).toContainText('Admin tools')
+    await expect(settings).toContainText('Preferences')
   })
 })
