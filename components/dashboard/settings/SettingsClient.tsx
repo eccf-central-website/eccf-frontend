@@ -25,6 +25,10 @@ interface SettingsClientProps {
   teams?: string[]
   excoPosition?: string
   hall?: string
+  /** Teams the executive leads or assists over, e.g. "Media (Lead)". */
+  ledTeams?: string[]
+  /** Teams the executive belongs to as a member (can differ from ledTeams). */
+  memberTeams?: string[]
   profileImageUrl?: string
 }
 
@@ -56,6 +60,8 @@ export default function SettingsClient({
   teams,
   excoPosition,
   hall,
+  ledTeams = [],
+  memberTeams = [],
   profileImageUrl,
 }: SettingsClientProps) {
   const { theme, setTheme } = useTheme()
@@ -64,7 +70,6 @@ export default function SettingsClient({
   const [imgError, setImgError] = useState(false)
   const [isPhotoDialogOpen, setIsPhotoDialogOpen] = useState(false)
 
-  const displayTeam = teams && teams.length > 0 ? teams.join(', ') : team
   const displayName = name || excoPosition || ROLE_LABELS[role]
   const initials = name
     ? name
@@ -80,7 +85,8 @@ export default function SettingsClient({
     { label: 'Full name', value: name },
     { label: 'Email address', value: email },
     { label: 'Leadership role', value: getLeaderPostTitle({ role, excoPosition, team, teams }) },
-    { label: 'Team', value: displayTeam },
+    { label: 'Teams led', value: ledTeams.join(', ') },
+    { label: 'Team membership', value: memberTeams.join(', ') },
     { label: 'Hall', value: hall },
     { label: 'Account type', value: ROLE_LABELS[role] },
   ]

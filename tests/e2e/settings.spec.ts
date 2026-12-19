@@ -67,9 +67,26 @@ test.describe('Personal Settings', () => {
     const changePhoto = page.getByRole('button', { name: 'Change photo' })
     await expect(changePhoto).toBeVisible()
     // 44px on touch layouts, 40px from the md breakpoint (matches dashboard controls).
-    expect(
-      await changePhoto.evaluate((button) => Math.round(button.getBoundingClientRect().height))
-    ).toBeGreaterThanOrEqual(40)
+    await expect
+      .poll(async () =>
+        changePhoto.evaluate((button) => Math.round(button.getBoundingClientRect().height))
+      )
+      .toBeGreaterThanOrEqual(40)
+  })
+
+  test('team rows separate teams led from team membership', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await signInAs(page, 'team_lead')
+    await openSettings(page)
+
+    const main = page.locator('main')
+    await expect(main.getByText('Teams led', { exact: true })).toBeVisible()
+    await expect(main.getByText('Media (Lead)', { exact: true })).toBeVisible()
+    await expect(main.getByText('Team membership', { exact: true })).toBeVisible()
+    await expect(main.getByText('Media, Technical', { exact: true })).toBeVisible()
+
+    // The generic "Exco" label must never stand in for a real team.
+    await expect(main.getByText('Exco', { exact: true })).toHaveCount(0)
   })
 
   test('theme choice persists across reloads', async ({ page }) => {

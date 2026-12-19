@@ -340,7 +340,7 @@ The Meeting Minutes console supports structured recording, folder organization, 
 - **Prayer Feed (`/dashboard/prayer-requests`):** Confidential petitions submitted through `/connect`; open to the CSGB, the Chaplain, and prayer leadership only (`Open` drawer + `This week` / named filters).
 - **Welfare Hub (`/dashboard/welfare`):** the **Welfare Purse Ledger** plus the **Care Requests** queue; open to the Welfare & Medical team, the CSGB, and the Chaplain only (`Pending` / `Resolved` / `All` tabs + `Open case` confirmation sheet).
 - **First-Timers (`/dashboard/first-timers`):** Campus-wide for admins and outreach leads; hall-scoped for hall reps; `All` / `Needs follow-up` / `Contacted` tabs and a slide-over detail sheet for follow-up notes and attribution.
-- **Settings (`/dashboard/settings`):** personal preferences for every signed-in dashboard user: profile photo updates, identity details (name, email, leadership role, team, hall), and **Light** / **Dark** appearance. Administrative workforce operations live elsewhere: approvals and offboarding are in the Workers directory, and executive roster imports are on `/dashboard/executives`.
+- **Settings (`/dashboard/settings`):** personal preferences for every signed-in dashboard user: profile photo updates, identity details (name, email, leadership role, teams led/assisted, team membership, hall), and **Light** / **Dark** appearance. Administrative workforce operations live elsewhere: approvals and offboarding are in the Workers directory, and executive roster imports are on `/dashboard/executives`.
 
 ---
 
