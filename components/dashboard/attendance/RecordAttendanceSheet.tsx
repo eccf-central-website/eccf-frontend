@@ -23,7 +23,12 @@ import {
   type TeamUnitOption,
 } from '@/lib/dashboard/attendance-constants'
 import { workerLeaderLabel, type AttendanceWorker } from '@/lib/dashboard/attendance-worker'
-import { recordGeneralHeadcountAction, recordTeamAttendanceAction } from '@/app/actions/attendance-actions'
+import {
+  recordGeneralHeadcountAction,
+  recordTeamAttendanceAction,
+  updateGeneralHeadcountAction,
+  updateTeamAttendanceAction,
+} from '@/app/actions/attendance-actions'
 import { formatCount } from '@/lib/dashboard/format'
 import { toastFromResult } from '@/lib/dashboard/toast'
 import { cn } from '@/lib/utils'
@@ -52,6 +57,8 @@ export interface RecordAttendanceSheetProps {
   availableWorkers: AttendanceWorker[]
   teamOptions: TeamUnitOption[]
   todayIso: string
+  /** Existing ledger row to correct; null/undefined records a new entry. */
+  editingEntry?: AttendanceRow | null
   onRecorded?: (entry: AttendanceRow) => void
 }
 
@@ -81,10 +88,12 @@ export default function RecordAttendanceSheet({
   availableWorkers,
   teamOptions,
   todayIso,
+  editingEntry,
   onRecorded,
 }: RecordAttendanceSheetProps) {
   const [isPending, startTransition] = useTransition()
   const hasDualAccess = canUsher && canTeamRoster
+  const isEditing = Boolean(editingEntry)
 
   const resolveAllowedMode = (preferred: AttendanceRecordMode): AttendanceRecordMode => {
     if (preferred === 'general' && canUsher) return 'general'
@@ -130,14 +139,93 @@ export default function RecordAttendanceSheet({
   const totalInputRef = useRef<HTMLInputElement>(null)
   const dateInputRef = useRef<HTMLInputElement>(null)
   const extraInputRef = useRef<HTMLInputElement>(null)
+  const wasEditingRef = useRef(false)
+
+  const resetGeneralForm = () => {
+    setTotalCount('')
+    setServiceTitle('')
+    setMenCount('')
+    setWomenCount('')
+    setStaffMenCount('')
+    setStaffWomenCount('')
+    setChildrenCount('')
+    setFirstTimersCount('')
+    setGeneralNotes('')
+    setShowBreakdown(false)
+  }
+
+  const resetTeamForm = () => {
+    setSelectedWorkerIds(new Set())
+    setMeetingTitle('')
+    setExtraCount(0)
+    setWorkerSearch('')
+    setMeetingNotes('')
+  }
 
   useEffect(() => {
-    if (open) {
-      setMode(resolveAllowedMode(initialMode))
-      setFormError(null)
+    if (!open) return
+    setFormError(null)
+
+    if (editingEntry) {
+      const entryMode: AttendanceRecordMode =
+        editingEntry.serviceType === 'Team Meeting' ? 'team' : 'general'
+      setMode(resolveAllowedMode(entryMode))
+      setDate(editingEntry.date)
+
+      if (entryMode === 'general') {
+        setServiceType(
+          GENERAL_SERVICE_TYPES.includes(editingEntry.serviceType as GeneralServiceType)
+            ? (editingEntry.serviceType as GeneralServiceType)
+            : 'Sunday Service'
+        )
+        setServiceTitle(editingEntry.meetingTitle || '')
+        setTotalCount(String(editingEntry.totalCount))
+        setMenCount(editingEntry.menCount !== undefined ? String(editingEntry.menCount) : '')
+        setWomenCount(editingEntry.womenCount !== undefined ? String(editingEntry.womenCount) : '')
+        setStaffMenCount(
+          editingEntry.staffMenCount !== undefined ? String(editingEntry.staffMenCount) : ''
+        )
+        setStaffWomenCount(
+          editingEntry.staffWomenCount !== undefined ? String(editingEntry.staffWomenCount) : ''
+        )
+        setChildrenCount(
+          editingEntry.childrenCount !== undefined ? String(editingEntry.childrenCount) : ''
+        )
+        setFirstTimersCount(
+          editingEntry.firstTimersCount !== undefined && editingEntry.firstTimersCount !== null
+            ? String(editingEntry.firstTimersCount)
+            : ''
+        )
+        setShowBreakdown(
+          editingEntry.menCount !== undefined ||
+            editingEntry.womenCount !== undefined ||
+            editingEntry.staffCount !== undefined ||
+            editingEntry.staffMenCount !== undefined ||
+            editingEntry.staffWomenCount !== undefined ||
+            editingEntry.childrenCount !== undefined ||
+            (editingEntry.firstTimersCount !== undefined &&
+              editingEntry.firstTimersCount !== null)
+        )
+        setGeneralNotes(editingEntry.notes || '')
+      } else {
+        setTargetTeam(editingEntry.teamName || effectiveTeamName)
+        setMeetingTitle(editingEntry.meetingTitle || '')
+        const attendeeIds = (editingEntry.attendees || []).map((attendee) => attendee._id)
+        setSelectedWorkerIds(new Set(attendeeIds))
+        setExtraCount(Math.max(0, editingEntry.totalCount - attendeeIds.length))
+        setWorkerSearch('')
+        setMeetingNotes(editingEntry.notes || '')
+      }
+    } else if (wasEditingRef.current) {
+      // Leaving edit mode: clear the edited values so a fresh entry starts clean.
+      resetGeneralForm()
+      resetTeamForm()
+      setDate(todayIso)
     }
+
+    wasEditingRef.current = Boolean(editingEntry)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, initialMode, canUsher, canTeamRoster])
+  }, [open, editingEntry, initialMode, canUsher, canTeamRoster])
 
   const lastSundayIso = useMemo(() => getLastWeekdayIso(todayIso, 0), [todayIso])
   const lastWednesdayIso = useMemo(() => getLastWeekdayIso(todayIso, 3), [todayIso])
@@ -230,27 +318,6 @@ export default function RecordAttendanceSheet({
 
   const totalPresentCount = selectedWorkerIds.size + Math.max(0, extraCount || 0)
 
-  const resetGeneralForm = () => {
-    setTotalCount('')
-    setServiceTitle('')
-    setMenCount('')
-    setWomenCount('')
-    setStaffMenCount('')
-    setStaffWomenCount('')
-    setChildrenCount('')
-    setFirstTimersCount('')
-    setGeneralNotes('')
-    setShowBreakdown(false)
-  }
-
-  const resetTeamForm = () => {
-    setSelectedWorkerIds(new Set())
-    setMeetingTitle('')
-    setExtraCount(0)
-    setWorkerSearch('')
-    setMeetingNotes('')
-  }
-
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
     setFormError(null)
@@ -282,7 +349,7 @@ export default function RecordAttendanceSheet({
       const parsedFirstTimers = firstTimersCount.trim() !== '' ? parseInt(firstTimersCount, 10) : undefined
 
       startTransition(async () => {
-        const result = await recordGeneralHeadcountAction({
+        const payload = {
           date,
           serviceType,
           meetingTitle: serviceTitle.trim() || undefined,
@@ -295,29 +362,25 @@ export default function RecordAttendanceSheet({
           childrenCount: parsedChildren,
           firstTimersCount: parsedFirstTimers,
           notes: generalNotes.trim() || undefined,
-        })
+        }
+        const result = editingEntry
+          ? await updateGeneralHeadcountAction({ id: editingEntry._id, ...payload })
+          : await recordGeneralHeadcountAction(payload)
 
         if (
           toastFromResult(result, {
-            success: `${serviceType} headcount (${formatCount(countNum)}) recorded.`,
+            success: editingEntry
+              ? `${serviceType} headcount (${formatCount(countNum)}) updated.`
+              : `${serviceType} headcount (${formatCount(countNum)}) recorded.`,
           })
         ) {
           onRecorded?.({
+            ...editingEntry,
             _id: result.data.id,
-            date,
-            serviceType,
-            meetingTitle: serviceTitle.trim() || undefined,
-            totalCount: countNum,
+            ...payload,
             attendeeCount: 0,
-            menCount: parsedMen,
-            womenCount: parsedWomen,
-            staffCount: parsedStaffCount,
-            staffMenCount: parsedStaffMen,
-            staffWomenCount: parsedStaffWomen,
-            childrenCount: parsedChildren,
-            firstTimersCount: parsedFirstTimers,
-            notes: generalNotes.trim() || undefined,
-            loggedBy: {
+            attendees: undefined,
+            loggedBy: editingEntry?.loggedBy ?? {
               _id: session.id,
               fullName: session.name || 'Fellowship Leader',
             },
@@ -348,21 +411,27 @@ export default function RecordAttendanceSheet({
       }))
 
     startTransition(async () => {
-      const result = await recordTeamAttendanceAction({
+      const payload = {
         date,
         meetingTitle: meetingTitle.trim() || undefined,
         teamName: teamToLog,
         attendeeIds,
         extraCount: Math.max(0, extraCount || 0),
         notes: meetingNotes.trim() || undefined,
-      })
+      }
+      const result = editingEntry
+        ? await updateTeamAttendanceAction({ id: editingEntry._id, ...payload })
+        : await recordTeamAttendanceAction(payload)
 
       if (
         toastFromResult(result, {
-          success: `Recorded ${formatCount(totalPresentCount)} attendees for ${teamToLog}.`,
+          success: editingEntry
+            ? `Updated ${formatCount(totalPresentCount)} attendees for ${teamToLog}.`
+            : `Recorded ${formatCount(totalPresentCount)} attendees for ${teamToLog}.`,
         })
       ) {
         onRecorded?.({
+          ...editingEntry,
           _id: result.data.id,
           date,
           serviceType: 'Team Meeting',
@@ -372,7 +441,7 @@ export default function RecordAttendanceSheet({
           attendeeCount: attendeeIds.length,
           attendees: attendeeObjects,
           notes: meetingNotes.trim() || undefined,
-          loggedBy: {
+          loggedBy: editingEntry?.loggedBy ?? {
             _id: session.id,
             fullName: session.name || 'Team Lead',
           },
@@ -391,11 +460,21 @@ export default function RecordAttendanceSheet({
       }}
       side="right"
       className="[&>button]:h-11 [&>button]:w-11"
-      title={mode === 'general' ? 'Record service headcount' : 'Record team meeting attendance'}
+      title={
+        isEditing
+          ? mode === 'general'
+            ? 'Edit service headcount'
+            : 'Edit team meeting attendance'
+          : mode === 'general'
+            ? 'Record service headcount'
+            : 'Record team meeting attendance'
+      }
       description={
-        mode === 'general'
-          ? 'Log total attendance for a church service with optional demographic counts.'
-          : 'Mark present workers on the team roster and include any visiting attendees.'
+        isEditing
+          ? 'Correct the details below. The original recorder is kept on the record.'
+          : mode === 'general'
+            ? 'Log total attendance for a church service with optional demographic counts.'
+            : 'Mark present workers on the team roster and include any visiting attendees.'
       }
       footer={
         <div className="flex w-full items-center gap-2 sm:justify-end">
@@ -423,7 +502,7 @@ export default function RecordAttendanceSheet({
             ) : (
               <>
                 <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>Save attendance</span>
+                <span>{isEditing ? 'Save changes' : 'Save attendance'}</span>
               </>
             )}
           </Button>
@@ -431,7 +510,7 @@ export default function RecordAttendanceSheet({
       }
     >
       <form id="record-attendance-form" onSubmit={handleSubmit} className="space-y-5" noValidate>
-        {hasDualAccess && (
+        {hasDualAccess && !isEditing && (
           <div className="space-y-2">
             <span className="text-[13px] font-medium text-muted-foreground">
               Attendance type

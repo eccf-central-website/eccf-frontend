@@ -257,6 +257,11 @@ Verify each role logs in and sees **only** their permitted sections in navigatio
   - [ ] Detailed breakdown records Students (`menCount` / `womenCount`), **University Staff** (`staffCount` / `staffMenCount` / `staffWomenCount`), Children, and optional **First-Timers** count (`firstTimersCount`, not added to total headcount).
   - [ ] Team Rosters view logs team attendees + guest count for scoped teams.
   - [ ] Successful submission creates an `attendanceLedger` draft document in Sanity with `loggedByName` and refreshes recent attendance metrics.
+- [ ] **Editing (`Edit` → `Save changes`)**
+  - [ ] General Headcount rows expose **Edit**; the sheet reopens pre-filled (date, service type, total, breakdown, notes) and patches the same `attendanceLedger` document without changing `loggedBy`.
+  - [ ] Team Roster rows expose **Edit**; the sheet reopens in team mode with the recorded attendees (or the remaining guest count) pre-filled.
+  - [ ] Team leads can edit only records for the team they lead; Ushering/Admin-only rules still apply to general headcounts.
+  - [ ] The edited row updates in place (no duplicate row) and `npx playwright test tests/e2e/attendance.spec.ts` passes.
 
 ### 5.4 Finance Ledger (`/dashboard/finance`)
 - [ ] **Transaction Entry**

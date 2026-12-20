@@ -6,6 +6,7 @@ import {
   Calendar,
   CalendarDays,
   Plus,
+  SquarePen,
   TrendingUp,
   UserCheck,
   Users,
@@ -42,6 +43,7 @@ interface UsheringHeadcountViewProps {
   rows: AttendanceRow[]
   highlightedId?: string | null
   onRecordClick?: () => void
+  onEditClick?: (row: AttendanceRow) => void
 }
 
 function getServiceBadgeVariant(serviceType: AttendanceRow['serviceType']): StatusBadgeVariant {
@@ -108,6 +110,7 @@ export default function UsheringHeadcountView({
   rows,
   highlightedId,
   onRecordClick,
+  onEditClick,
 }: UsheringHeadcountViewProps) {
   const [searchQuery, setSearchQuery] = useState('')
   const [serviceFilter, setServiceFilter] = useState('all')
@@ -368,6 +371,11 @@ export default function UsheringHeadcountView({
                     <TableHead scope="col" className="text-right">
                       Recorded by
                     </TableHead>
+                    {onEditClick && (
+                      <TableHead scope="col" className="w-[88px] text-right">
+                        Actions
+                      </TableHead>
+                    )}
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -444,6 +452,21 @@ export default function UsheringHeadcountView({
                           </span>
                         </div>
                       </TableCell>
+
+                      {onEditClick && (
+                        <TableCell className="text-right">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            onClick={() => onEditClick(row)}
+                            aria-label={`Edit ${row.serviceType} headcount for ${formatDate(row.date)}`}
+                            className="min-h-11 gap-1.5 px-3 text-sm text-primary hover:text-primary md:min-h-10"
+                          >
+                            <SquarePen className="h-4 w-4 shrink-0" aria-hidden="true" />
+                            <span>Edit</span>
+                          </Button>
+                        </TableCell>
+                      )}
                     </TableRow>
                   ))}
                 </TableBody>
@@ -509,6 +532,19 @@ export default function UsheringHeadcountView({
                       Recorded by {row.loggedBy?.fullName || 'Fellowship Admin'}
                     </span>
                   </div>
+
+                  {onEditClick && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => onEditClick(row)}
+                      aria-label={`Edit ${row.serviceType} headcount for ${formatDate(row.date)}`}
+                      className="min-h-11 w-full gap-2 text-sm font-medium"
+                    >
+                      <SquarePen className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span>Edit headcount</span>
+                    </Button>
+                  )}
                 </article>
               ))}
             </div>

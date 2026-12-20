@@ -8,6 +8,7 @@ import {
   CalendarCheck,
   Eye,
   Plus,
+  SquarePen,
   UserCheck,
   Users,
 } from 'lucide-react'
@@ -47,6 +48,7 @@ interface TeamMeetingAttendanceViewProps {
   teamOptions: TeamUnitOption[]
   highlightedId?: string | null
   onRecordClick?: () => void
+  onEditClick?: (row: AttendanceRow) => void
 }
 
 export default function TeamMeetingAttendanceView({
@@ -56,6 +58,7 @@ export default function TeamMeetingAttendanceView({
   teamOptions,
   highlightedId,
   onRecordClick,
+  onEditClick,
 }: TeamMeetingAttendanceViewProps) {
   const teamNames = useMemo(() => teamOptions.map((option) => option.name), [teamOptions])
 
@@ -344,8 +347,8 @@ export default function TeamMeetingAttendanceView({
                       Present
                     </TableHead>
                     <TableHead scope="col">Recorded by</TableHead>
-                    <TableHead scope="col" className="w-[120px] text-right">
-                      Roster
+                    <TableHead scope="col" className="w-[200px] text-right">
+                      Actions
                     </TableHead>
                   </TableRow>
                 </TableHeader>
@@ -418,18 +421,35 @@ export default function TeamMeetingAttendanceView({
                       </TableCell>
 
                       <TableCell className="text-right">
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          onClick={() => setActiveRosterRecord(row)}
-                          aria-label={`View roster for ${
-                            row.meetingTitle || 'team meeting'
-                          } on ${formatDate(row.date)}`}
-                          className="min-h-11 gap-1.5 px-3 text-sm text-primary hover:text-primary md:min-h-10"
-                        >
-                          <Eye className="h-4 w-4 shrink-0" aria-hidden="true" />
-                          <span>Roster</span>
-                        </Button>
+                        <div className="flex items-center justify-end gap-1">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            onClick={() => setActiveRosterRecord(row)}
+                            aria-label={`View roster for ${
+                              row.meetingTitle || 'team meeting'
+                            } on ${formatDate(row.date)}`}
+                            className="min-h-11 gap-1.5 px-3 text-sm text-primary hover:text-primary md:min-h-10"
+                          >
+                            <Eye className="h-4 w-4 shrink-0" aria-hidden="true" />
+                            <span>Roster</span>
+                          </Button>
+
+                          {onEditClick && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              onClick={() => onEditClick(row)}
+                              aria-label={`Edit meeting attendance for ${
+                                row.meetingTitle || row.teamName || 'team meeting'
+                              } on ${formatDate(row.date)}`}
+                              className="min-h-11 gap-1.5 px-3 text-sm text-primary hover:text-primary md:min-h-10"
+                            >
+                              <SquarePen className="h-4 w-4 shrink-0" aria-hidden="true" />
+                              <span>Edit</span>
+                            </Button>
+                          )}
+                        </div>
                       </TableCell>
                     </TableRow>
                   ))}
@@ -484,18 +504,35 @@ export default function TeamMeetingAttendanceView({
                     </div>
                   </div>
 
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => setActiveRosterRecord(row)}
-                    aria-label={`View roster for ${
-                      row.meetingTitle || 'team meeting'
-                    } on ${formatDate(row.date)}`}
-                    className="min-h-11 w-full gap-2 text-sm font-medium"
-                  >
-                    <Eye className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span>View roster</span>
-                  </Button>
+                  <div className={cn('grid gap-2', onEditClick && 'grid-cols-2')}>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => setActiveRosterRecord(row)}
+                      aria-label={`View roster for ${
+                        row.meetingTitle || 'team meeting'
+                      } on ${formatDate(row.date)}`}
+                      className="min-h-11 w-full gap-2 text-sm font-medium"
+                    >
+                      <Eye className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span>View roster</span>
+                    </Button>
+
+                    {onEditClick && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => onEditClick(row)}
+                        aria-label={`Edit meeting attendance for ${
+                          row.meetingTitle || row.teamName || 'team meeting'
+                        } on ${formatDate(row.date)}`}
+                        className="min-h-11 w-full gap-2 text-sm font-medium"
+                      >
+                        <SquarePen className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        <span>Edit</span>
+                      </Button>
+                    )}
+                  </div>
                 </article>
               ))}
             </div>

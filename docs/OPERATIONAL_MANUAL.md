@@ -522,7 +522,7 @@ When a student registers at `/register` and selects your team, the membership ap
    - **Team** (fixed to your team for team leads; admins can choose)
 4. Toggle present workers and **Guest / Visiting Attendees**.
 5. Add **Meeting Notes / Agenda Summary** (e.g., *"Late arrival due to 400L lab practicals"*).
-6. Save the attendance sheet; past meeting records can be reopened via **Roster**.
+6. Save the attendance sheet; past meeting records can be reopened via **Roster** or corrected via **Edit** (the sheet reopens pre-filled and keeps the original recorder).
 
 ### 5.3 Sending Team Emails
 1. Open `/dashboard/workers` and select the **Email** tab (or click **Email workers** in the page header).
@@ -735,6 +735,7 @@ The **General Headcount** console is available to admins and members of the Ushe
    - **First-Timers** (`firstTimersCount`, optional visitor tally tracked separately — does not add to `totalCount`)
    This breakdown does **not** overwrite the total automatically. When complete, select **"Set Total (n)"** to copy the demographic sum into `totalCount`.
 5. Add **Ushering Notes / Special Observations** for special factors (e.g., *"Service held during examination week; heavy rain"*), then save attendance.
+6. To correct a past count, select **Edit** on the record, adjust any field (date, service type, headcount, breakdown, notes), and choose **Save changes**. The same ledger entry is updated in place and the original recorder is preserved.
 
 > [!IMPORTANT]
 > The usher enters the aggregate total directly; the breakdown (Students + University Staff + Children) is an optional cross-check with a manual **Set Total** helper, while First-Timers are logged alongside it without inflating `totalCount`.

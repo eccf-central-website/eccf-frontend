@@ -816,7 +816,8 @@ How to test:
 How to test:
 1. Go to the Attendance page (/dashboard/attendance) and click "Record Attendance".
 2. Try "Quick Headcount" mode: type in the total number of attendees, select the service type (e.g. Sunday Service), and save.
-3. Confirm the new record appears on the page and the attendance graph updates immediately.`,
+3. Confirm the new record appears on the page and the attendance graph updates immediately.
+4. Click "Edit" on the saved record, change the total, and choose "Save changes": the row updates in place and no duplicate record appears.`,
     tag: 'UI',
   },
   {

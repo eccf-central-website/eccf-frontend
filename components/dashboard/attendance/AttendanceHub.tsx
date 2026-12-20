@@ -56,6 +56,7 @@ export default function AttendanceHub({
   const [activeTab, setActiveTab] = useState<AttendanceRecordMode>(defaultTab)
   const [localRows, setLocalRows] = useState<AttendanceRow[]>(rows)
   const [recordSheetOpen, setRecordSheetOpen] = useState(false)
+  const [editingEntry, setEditingEntry] = useState<AttendanceRow | null>(null)
   const [highlightedId, setHighlightedId] = useState<string | null>(null)
 
   const generalTabRef = useRef<HTMLButtonElement>(null)
@@ -107,7 +108,12 @@ export default function AttendanceHub({
   }
 
   const handleRecorded = (entry: AttendanceRow) => {
-    setLocalRows((prev) => [entry, ...prev.filter((item) => item._id !== entry._id)])
+    setLocalRows((prev) => {
+      const exists = prev.some((item) => item._id === entry._id)
+      return exists
+        ? prev.map((item) => (item._id === entry._id ? entry : item))
+        : [entry, ...prev]
+    })
     setHighlightedId(entry._id)
     if (hasDualAccess) {
       const entryMode: AttendanceRecordMode =
@@ -117,6 +123,21 @@ export default function AttendanceHub({
       }
     }
     router.refresh()
+  }
+
+  const openRecordSheet = () => {
+    setEditingEntry(null)
+    setRecordSheetOpen(true)
+  }
+
+  const openEditSheet = (entry: AttendanceRow) => {
+    setEditingEntry(entry)
+    setRecordSheetOpen(true)
+  }
+
+  const handleSheetOpenChange = (open: boolean) => {
+    setRecordSheetOpen(open)
+    if (!open) setEditingEntry(null)
   }
 
   const resolvedViewMode: AttendanceRecordMode = hasDualAccess
@@ -146,7 +167,7 @@ export default function AttendanceHub({
         primaryAction={
           <Button
             type="button"
-            onClick={() => setRecordSheetOpen(true)}
+            onClick={openRecordSheet}
             className="min-h-11 h-11 w-full gap-2 px-4 font-semibold sm:w-auto"
           >
             <CalendarPlus className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -230,7 +251,8 @@ export default function AttendanceHub({
               session={session}
               rows={localRows}
               highlightedId={highlightedId}
-              onRecordClick={() => setRecordSheetOpen(true)}
+              onRecordClick={openRecordSheet}
+              onEditClick={openEditSheet}
             />
           </div>
         ) : (
@@ -245,7 +267,8 @@ export default function AttendanceHub({
               availableWorkers={availableWorkers}
               teamOptions={teamOptions}
               highlightedId={highlightedId}
-              onRecordClick={() => setRecordSheetOpen(true)}
+              onRecordClick={openRecordSheet}
+              onEditClick={openEditSheet}
             />
           </div>
         )
@@ -254,7 +277,8 @@ export default function AttendanceHub({
           session={session}
           rows={localRows}
           highlightedId={highlightedId}
-          onRecordClick={() => setRecordSheetOpen(true)}
+          onRecordClick={openRecordSheet}
+          onEditClick={openEditSheet}
         />
       ) : (
         <TeamMeetingAttendanceView
@@ -263,13 +287,14 @@ export default function AttendanceHub({
           availableWorkers={availableWorkers}
           teamOptions={teamOptions}
           highlightedId={highlightedId}
-          onRecordClick={() => setRecordSheetOpen(true)}
+          onRecordClick={openRecordSheet}
+          onEditClick={openEditSheet}
         />
       )}
 
       <RecordAttendanceSheet
         open={recordSheetOpen}
-        onOpenChange={setRecordSheetOpen}
+        onOpenChange={handleSheetOpenChange}
         session={session}
         initialMode={resolvedViewMode}
         canUsher={canUsher}
@@ -277,6 +302,7 @@ export default function AttendanceHub({
         availableWorkers={availableWorkers}
         teamOptions={teamOptions}
         todayIso={todayIso}
+        editingEntry={editingEntry}
         onRecorded={handleRecorded}
       />
     </div>
