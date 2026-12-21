@@ -164,6 +164,9 @@ Any public route (`/`, `/about`, `/sermons`, `/updates`, `/connect`, `/give`, `/
 - **Path Nesting:** Ticking a parent path covers all nested sub-routes (e.g. ticking `/sermons` closes `/sermons` and all nested sermon routes; ticking `/` closes only the root homepage).
 - **Editor Bypass:** Authenticated editors viewing the site through Sanity Studio Live Web Preview (`?preview=true`) or Next.js Draft Mode bypass maintenance automatically, allowing media stewards to edit and review closed pages live.
 
+### 1.9 Pre-Launch Countdown
+Set the `LAUNCH_AT` environment variable (ISO timestamp with an offset, e.g. `2027-01-10T09:00:00+01:00`) to hide the public site until launch day. While the date is in the future, every public marketing route is rewritten to `/coming-soon`, a chrome-free screen with the ECCF crest and a live days/hours/minutes/seconds countdown; the URL stays the same and the page is marked `noindex`. The Exco dashboard, sign-in, worker registration, and API routes stay available, and Sanity preview/draft mode bypasses the gate. Unset the variable (or let the date pass) to serve the full site again. The domain itself keeps resolving throughout.
+
 ---
 
 ## Chapter 2: Fellowship Workers & Volunteer Onboarding

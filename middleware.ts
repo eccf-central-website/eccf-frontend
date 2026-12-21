@@ -10,6 +10,7 @@
 
 import { NextResponse, type NextRequest, type NextFetchEvent } from 'next/server'
 import { clerkMiddleware, createRouteMatcher } from '@clerk/nextjs/server'
+import { isLaunchExempt, isPreLaunch } from '@/lib/launch'
 
 const isDashboardRoute = createRouteMatcher(['/dashboard(.*)'])
 
@@ -43,6 +44,15 @@ const clerkHandler = clerkMiddleware((auth, req) => {
   requestHeaders.set('x-pathname', pathname)
   if (isPreview) {
     requestHeaders.set('x-preview-mode', 'true')
+  }
+
+  // Pre-launch gate: rewrite the public site to the countdown page until
+  // LAUNCH_AT. Editors in preview/draft mode bypass it; the dashboard, auth,
+  // registration, and API routes are exempt (see lib/launch.ts).
+  if (!isPreview && isPreLaunch() && !isLaunchExempt(pathname)) {
+    return NextResponse.rewrite(new URL('/coming-soon', req.url), {
+      request: { headers: requestHeaders },
+    })
   }
 
   // Explicit redirect from /dashboard/login or /dashboard/sign-up preserving search parameters
