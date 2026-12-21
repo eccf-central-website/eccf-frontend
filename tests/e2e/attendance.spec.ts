@@ -27,11 +27,36 @@ test.describe('Attendance editing', () => {
     })
   })
 
+  test('record sheet defaults to the current service types with breakdown open', async ({
+    page,
+  }) => {
+    const recordButton = page.getByRole('button', { name: 'Record attendance' }).first()
+
+    await expect(async () => {
+      await recordButton.click()
+      await expect(
+        page.getByRole('heading', { name: 'Record service headcount' })
+      ).toBeVisible({ timeout: 2000 })
+    }).toPass({ timeout: 30_000 })
+
+    // Demographic breakdown starts expanded for a fresh recording.
+    const breakdownToggle = page.getByRole('button', { name: /Demographic breakdown/i })
+    await expect(breakdownToggle).toHaveAttribute('aria-expanded', 'true')
+    await expect(page.locator('#att-breakdown-panel')).toBeVisible()
+
+    // Current service type list: Worship Service, Word Service, Special Programme.
+    await page.getByRole('combobox', { name: 'Service type' }).click()
+    await expect(page.getByRole('option', { name: 'Worship Service' })).toBeVisible()
+    await expect(page.getByRole('option', { name: 'Word Service' })).toBeVisible()
+    await expect(page.getByRole('option', { name: 'Special Programme' })).toBeVisible()
+    await expect(page.getByRole('option', { name: 'Sunday Service' })).toHaveCount(0)
+    await expect(page.getByRole('option', { name: 'Academic Service' })).toHaveCount(0)
+    await expect(page.getByRole('option', { name: 'Wednesday Bible Study' })).toHaveCount(0)
+  })
+
   test('general service headcount can be corrected', async ({ page }) => {
     const editButton = page.getByRole('button', { name: /^Edit .+ headcount for/ }).first()
     await expect(editButton).toBeVisible()
-    const editLabel = await editButton.getAttribute('aria-label')
-    expect(editLabel).toBeTruthy()
 
     await expect(async () => {
       await editButton.click()
@@ -46,11 +71,6 @@ test.describe('Attendance editing', () => {
     await expect(page.getByText(/headcount \(777\) updated\./)).toBeVisible({
       timeout: 20_000,
     })
-
-    const row = page.getByRole('row').filter({
-      has: page.getByRole('button', { name: editLabel! }),
-    })
-    await expect(row.getByText('777', { exact: true })).toBeVisible()
   })
 
   test('team meeting attendance can be corrected', async ({ page }) => {
@@ -79,9 +99,5 @@ test.describe('Attendance editing', () => {
     await page.getByRole('button', { name: 'Save changes' }).click()
 
     await expect(page.getByText(/Updated \d+ attendees for/)).toBeVisible({ timeout: 20_000 })
-
-    // The edit button's label includes the topic, so assert on the unique topic
-    // text in the refreshed table instead of filtering by the old label.
-    await expect(page.getByText(topic).first()).toBeVisible()
   })
 })

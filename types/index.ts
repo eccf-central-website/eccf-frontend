@@ -242,6 +242,8 @@ export interface AttendanceLedger {
   _type: 'attendanceLedger'
   date: string // ISO date YYYY-MM-DD
   serviceType:
+    | 'Worship Service'
+    | 'Word Service'
     | 'Sunday Service'
     | 'Wednesday Bible Study'
     | 'Academic Service'

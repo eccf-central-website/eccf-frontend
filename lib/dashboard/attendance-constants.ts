@@ -50,9 +50,8 @@ export const SERVICE_TYPES = [
 ] as const
 
 export const GENERAL_SERVICE_TYPES = [
-  'Sunday Service',
-  'Wednesday Bible Study',
-  'Academic Service',
+  'Worship Service',
+  'Word Service',
   'Special Programme',
 ] as const
 

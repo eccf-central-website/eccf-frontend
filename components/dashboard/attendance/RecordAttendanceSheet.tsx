@@ -108,10 +108,10 @@ export default function RecordAttendanceSheet({
   const [date, setDate] = useState(todayIso)
 
   // General headcount state
-  const [serviceType, setServiceType] = useState<GeneralServiceType>('Sunday Service')
+  const [serviceType, setServiceType] = useState<GeneralServiceType>('Worship Service')
   const [serviceTitle, setServiceTitle] = useState('')
   const [totalCount, setTotalCount] = useState('')
-  const [showBreakdown, setShowBreakdown] = useState(false)
+  const [showBreakdown, setShowBreakdown] = useState(true)
   const [menCount, setMenCount] = useState('')
   const [womenCount, setWomenCount] = useState('')
   const [staffMenCount, setStaffMenCount] = useState('')
@@ -151,7 +151,7 @@ export default function RecordAttendanceSheet({
     setChildrenCount('')
     setFirstTimersCount('')
     setGeneralNotes('')
-    setShowBreakdown(false)
+    setShowBreakdown(true)
   }
 
   const resetTeamForm = () => {
@@ -176,7 +176,7 @@ export default function RecordAttendanceSheet({
         setServiceType(
           GENERAL_SERVICE_TYPES.includes(editingEntry.serviceType as GeneralServiceType)
             ? (editingEntry.serviceType as GeneralServiceType)
-            : 'Sunday Service'
+            : 'Worship Service'
         )
         setServiceTitle(editingEntry.meetingTitle || '')
         setTotalCount(String(editingEntry.totalCount))
