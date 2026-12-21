@@ -3,9 +3,9 @@
 *Edo State University Iyamho (ESUI)*  
 *Version 2.0 — Comprehensive Guide for Leaders, Workers, Media Stewards, and Fellowship Members*
 
-**Last verified:** 15 December 2026 against `eccf-frontend` commit `6042eba` and `eccf-backend` commit `4083233`.
+**Last verified:** 21 December 2026 against `eccf-frontend` commit `49d31dd` and `eccf-backend` commit `dafc23e`.
 
-> **Revision 2.1.** Checked line-by-line against the latest codebase and Sanity schemas. Additions and corrections over Revision 2.0 include: Message AI Search (`/api/sermons/finder`), YouTube Innertube Android/iOS caption indexing and the disabled `CaptionsOff` CC badge, Spotify for Creators embeds + YouTube `?t=<seconds>&autoplay=1` playback, Sanity-editable `/sermons` hero copy (`siteSettings.sermonsPage*`), case-insensitive paginated Sermon topic pills, the **Updates** homepage tab and `/updates` public route (`/updates/preview`, with permanent `/announcements` → `/updates` redirects), University Staff & optional First-Timers attendance demographics, strict 5-member CSGB board access rules (Assistant Prayer Coordinator scoped to Prayer Team), leadership CSV `RecordSheet` import drawer, Chaplain direct provisioning via CSV import and manual entry (immediate dashboard access, no `/register` needed), executive roster CSV/Excel export, single-token match review (`approveSuggestedExecutiveMatch`), Hall Pastor RBAC isolation, **searchable Sanity-backed university Department and Academic Level fields on worker registration**, **Public Exco sign-up disabled (`/sign-up` → `/login`)**, **Chaplain (Direct Provision) manual entry category with designation field**, **consolidated Export dropdown for roster CSV/Excel**, **`systemRole` privilege tier field on executive positions/appointments**, and **Sermons desk access expanded to Media leaders, CSGB members, and the Fellowship Chaplain**. Where code and prose disagree, the code is the source of truth.
+> **Revision 2.1.** Checked line-by-line against the latest codebase and Sanity schemas. Additions and corrections over Revision 2.0 include: Message AI Search (`/api/sermons/finder`), YouTube Innertube Android/iOS caption indexing and the disabled `CaptionsOff` CC badge, Spotify for Creators embeds + YouTube `?t=<seconds>&autoplay=1` playback, Sanity-editable `/sermons` hero copy (`siteSettings.sermonsPage*`), case-insensitive paginated Sermon topic pills, the **Updates** homepage tab and `/updates` public route (`/updates/preview`, with permanent `/announcements` → `/updates` redirects), University Staff & optional First-Timers attendance demographics, strict 5-member CSGB board access rules (Assistant Prayer Coordinator scoped to Prayer Team), leadership CSV `RecordSheet` import drawer, Chaplain direct provisioning via CSV import and manual entry (immediate dashboard access, no `/register` needed), executive roster CSV/Excel export, single-token match review (`approveSuggestedExecutiveMatch`), Hall Pastor RBAC isolation, **searchable Sanity-backed university Department and Academic Level fields on worker registration**, **Public Exco sign-up disabled (`/sign-up` → `/login`)**, **Chaplain (Direct Provision) manual entry category with designation field**, **consolidated Export dropdown for roster CSV/Excel**, **`systemRole` privilege tier field on executive positions/appointments**, **Sermons desk access expanded to Media leaders, CSGB members, and the Fellowship Chaplain**, **the Academic Resources Vault (public `/resources` faculty → department → course pages plus the `/dashboard/resources` upload, review, and taxonomy console)**, **editable recorded attendance and the expanded general service types (Worship, Word, Wonder, Academic Challenge, Special Programme)**, **Settings reduced to personal preferences for every signed-in user**, and **the `LAUNCH_AT` pre-launch countdown gate**. Where code and prose disagree, the code is the source of truth.
 
 ---
 
@@ -88,7 +88,7 @@ The homepage is server-rendered from live Sanity content and currently renders t
 5. **Fellowship Moments:** Featured photo gallery.
 6. **Giving Hub:** Verified bank-transfer details with a copy-account-number control.
 7. **Social Media Banner:** Links to the fellowship's official channels.
-8. **Plan a Visit:** Visit contact, WhatsApp link, and location guidance.
+8. **Plan a Visit:** Visit contact, WhatsApp link, location guidance, and the featured service(s) pulled from the schedule.
 
 > [!IMPORTANT]
 > The homepage no longer displays a **Next Service status pill** or a **Latest Announcements ticker**. Updates live on `/updates`, and the hero's visible pill is driven by the `heroTopPill` field. The legacy `liveStatusText` field still exists in the schema/query but is not rendered by the current frontend.
@@ -167,6 +167,13 @@ Any public route (`/`, `/about`, `/sermons`, `/updates`, `/connect`, `/give`, `/
 ### 1.9 Pre-Launch Countdown
 Set the `LAUNCH_AT` environment variable (ISO timestamp with an offset, e.g. `2027-01-10T09:00:00+01:00`) to hide the public site until launch day. While the date is in the future, every public marketing route is rewritten to `/coming-soon`, a chrome-free screen with the ECCF crest and a live days/hours/minutes/seconds countdown; the URL stays the same and the page is marked `noindex`. The Exco dashboard, sign-in, worker registration, and API routes stay available, and Sanity preview/draft mode bypasses the gate. Unset the variable (or let the date pass) to serve the full site again. The domain itself keeps resolving throughout.
 
+### 1.10 Academic Resources Vault (`/resources`)
+A free, no-sign-in library of past questions, marking schemes, and course materials for every faculty, department, and level at Edo State University, Uzairue. Linked from the navbar, footer, and Launcher.
+
+- **Hierarchy:** `/resources` (hub with search and level chips) → `/resources/[faculty]` → `/resources/[faculty]/[department]` → `/resources/[faculty]/[department]/[course]`, where individual resources are listed by session with download links.
+- **Static / ISR, not force-dynamic:** The vault lives in its own `(vault)` route group with the public chrome but without the heavy public overlays (Launcher, AI search modal, progress bar). Pages revalidate hourly (`revalidate = 3600`) and read a cached vault tree rather than querying Sanity per request.
+- **Content source:** The vault catalogue (faculties, courses, sessions and resources) is stored in Sanity Studio and uploaded through the dashboard's **Resources** console (§3.5), which the Academic team, CSGB, and Chaplain can open.
+
 ---
 
 ## Chapter 2: Fellowship Workers & Volunteer Onboarding
@@ -177,7 +184,7 @@ Any student desiring to serve in ECCF registers through the official worker inta
 #### Signed-In Profile Refresh (Preferred)
 If you are signed in with Clerk and your account is already trusted for a worker record, `/register` opens at **Profile Refresh**, step 2 of 4. Trust is established when the worker record is linked to your Clerk user ID or when Clerk has verified the same email and the record is not linked to a different sign-in method. Clerk's verified session replaces the email code, so no second OTP is required.
 
-You can update names, birthday month/day, hall/room, operational teams, and the optional photo. Email and phone stay read-only; contact-detail changes require an administrator. The page shows **"Profile linked"** and a **My status** link.
+You can update names, birthday month/day, hall/room, department and level, operational teams, and the optional photo. Email and phone stay read-only; contact-detail changes require an administrator. The page shows **"Profile linked"** and a **My status** link.
 
 If the email matches a worker record linked to a different sign-in method, the page shows **"One more check"** and requires the email code. If no worker profile is linked yet, the page starts a new registration and links the new record to the signed-in Clerk account on save.
 
@@ -203,13 +210,14 @@ If the email matches a worker record linked to a different sign-in method, the p
 **Signed-out workers** can either enter the phone number on file at step 1, or select **"Already registered as a worker?"** and enter the registered email or phone number; recovery reuses the flow's one-time security check instead of a second widget. The system sends a **6-digit verification code and a secure unlock link** to the email on file. Both expire after **15 minutes** (the resend cooldown is 60 seconds).
 
 1. Verify ownership with the phone number, or with the registered email/phone recovery form, and the emailed code/link.
-2. Review and update your profile: first/middle/last name, birthday month and day, hall and room, and operational team memberships. The email and phone on file are shown read-only.
+2. Review and update your profile: first/middle/last name, birthday month and day, hall and room, department and level, and operational team memberships. The email and phone on file are shown read-only.
 3. Replace the optional birthday photo.
 4. Confirm the profile and select **"Save Profile Updates"** (no second security check — the step-1 check covers the whole flow).
 
 #### What Happens After Submission
 - The worker profile is stored as a private operational draft.
 - For a new profile, each selected team membership starts as **Pending** and is routed to that team's leader for verification. On a refresh, existing memberships keep their current status; newly selected teams start **Pending**.
+- The approved leaders of each selected team (lead **and** assistant) are emailed a copy of the intake notification so they can verify the membership directly; a returning worker adding a new team notifies only that team's leaders.
 - When a team lead verifies a membership, the worker receives the official **"Welcome to the ECCF Workforce Platform"** email. It is sent once and tracked on the worker profile, so re-verifications do not re-send it.
 - New registrations show **"Registration Confirmed"**; profile refreshes show **"Profile Updated"**. Both screens list the selected teams, hall/room, and the note *"Review by Team Leads"*.
 - Executive appointments are **not** requested here, but CSGB leadership may have **reserved** an appointment for you in advance (see §3.2). When that happens, registering as a worker **claims the reservation automatically**: your leadership position records itself, dashboard access activates at once, and you receive the official appointment-guidance email with a direct link to the dashboard. Once any verified CSGB leadership records an appointed position, the related operational team membership is also verified automatically. **Chaplains are provisioned directly** via CSV import or manual entry — they do not register through `/register` and receive immediate dashboard access upon provisioning.
@@ -343,6 +351,7 @@ The Meeting Minutes console supports structured recording, folder organization, 
 - **Prayer Feed (`/dashboard/prayer-requests`):** Confidential petitions submitted through `/connect`; open to the CSGB, the Chaplain, and prayer leadership only (`Open` drawer + `This week` / named filters).
 - **Welfare Hub (`/dashboard/welfare`):** the **Welfare Purse Ledger** plus the **Care Requests** queue; open to the Welfare & Medical team, the CSGB, and the Chaplain only (`Pending` / `Resolved` / `All` tabs + `Open case` confirmation sheet).
 - **First-Timers (`/dashboard/first-timers`):** Campus-wide for admins and outreach leads; hall-scoped for hall reps; `All` / `Needs follow-up` / `Contacted` tabs and a slide-over detail sheet for follow-up notes and attribution.
+- **Academic Resources Vault (`/dashboard/resources`):** the academic-team console for the public `/resources` library (§1.10), organized into **Overview**, **Library**, **Review**, **Upload**, and **Taxonomy** tabs (faculty cards, courses table, add/edit course, orphan detection). Open to CSGB/admin accounts and the Chaplain (overseers), and to every Academic team member — lead **or assistant** rank both hold full vault access (upload, review, publish, archive, taxonomy).
 - **Settings (`/dashboard/settings`):** personal preferences for every signed-in dashboard user: profile photo updates, identity details (name, email, leadership role, teams led/assisted, team membership, hall), and **Light** / **Dark** appearance. Administrative workforce operations live elsewhere: approvals and offboarding are in the Workers directory, and executive roster imports are on `/dashboard/executives`.
 
 ---
@@ -728,10 +737,10 @@ The **General Headcount** console is available to admins and members of the Ushe
 2. Select **"Record attendance"** in the page header to open the unified slide-over sheet (`RecordAttendanceSheet`).
 3. Complete:
    - **Service Date** — use the date picker or the **Today**, **Last Sunday**, or **Last Wednesday** Lagos quick-pick chips.
-   - **Service Type** — `Sunday Service`, `Wednesday Bible Study`, `Academic Service`, or `Special Programme`.
+   - **Service Type** — `Worship Service`, `Word Service`, `Wonder Service`, `Academic Challenge`, or `Special Programme` (the sheet defaults to `Worship Service`).
    - **Service Theme / Special Programme Title** (optional), e.g. *Communion Service* or *Freshers Welcome Service*.
    - **Total Headcount Counted** — the direct count from the ushers' tally sheets. Use the **+10**, **+50**, and **+100** controls for quick adjustments.
-4. Optionally open **Detailed Demographic Breakdown** and enter:
+4. The **Detailed Demographic Breakdown** starts expanded for a fresh recording; optionally enter:
    - **Students:** Men (`menCount`) and Women (`womenCount`)
    - **University Staff & Faculty:** Male Staff (`staffMenCount`) and Female Staff (`staffWomenCount`), summarized as `staffCount`
    - **Children** (`childrenCount`)
@@ -777,6 +786,9 @@ Maintain these in Vercel (frontend) and the Sanity project. Never expose server-
 | `NEXT_PUBLIC_SITE_URL` | Frontend | Optional canonical public URL override used by the shared email design system to build links and hosted images (falls back to `NEXT_PUBLIC_APP_URL`, then the production site) |
 | `CRON_SECRET` | Frontend (server) | Authorises scheduled sermon sync requests |
 | `SANITY_WEBHOOK_SECRET` | Frontend (server) | Verifies the announcement webhook |
+| `SANITY_RESOURCE_WEBHOOK_SECRET` | Frontend (server) | Verifies the Sanity publish webhook for the Academic Resources Vault (`POST /api/webhooks/sanity`); must match Sanity Manage → API → Webhooks |
+| `SANITY_PREVIEW_SECRET` | Frontend (server) | Shared secret for `/api/preview` and the middleware preview bridge (min 16 chars) |
+| `RESOURCE_UPLOAD_MAX_BYTES` | Frontend (server) | Optional vault upload ceiling override in bytes (default 4 MB) |
 | `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | Frontend | Cloudflare Turnstile browser widget |
 | `TURNSTILE_SECRET_KEY` | Frontend (server) | Turnstile verification; public actions fail closed in production when missing |
 | `GOOGLE_APPS_SCRIPT_WEBHOOK_URL` | Frontend (server) | Private Google Apps Script bridge for Drive uploads |
@@ -794,6 +806,7 @@ Maintain these in Vercel (frontend) and the Sanity project. Never expose server-
 | `DASHBOARD_MOCK_AUTH` | Local only | `1` enables a mock dashboard session outside production |
 | `DASHBOARD_DATA_SOURCE` | Local only | `mock` or `sanity`; production should use Sanity |
 | `DASHBOARD_MOCK_STATE` | Local only | `empty`, `error`, or `slow` to exercise UI states |
+| `LAUNCH_AT` | Frontend | Optional ISO timestamp with offset (e.g. `2027-01-10T09:00:00+01:00`). While in the future, public marketing routes are rewritten to `/coming-soon` with a live countdown; the dashboard, auth, registration, and API routes stay available. Unset or past disables the gate |
 
 > [!IMPORTANT]
 > There are **no Flutterwave environment variables and no payment-verification route** in the current frontend. Any deployment checklist that still lists Flutterwave keys is obsolete.
@@ -856,6 +869,8 @@ Non-technical testers can follow the plain-English steps on each card before eve
 ### 12.4 Integrations, Webhooks & Scheduled Jobs
 - **`/api/sync-sermons`** — scheduled/manual sermon sync endpoint, protected by `CRON_SECRET`.
 - **`/api/webhooks/announcement`** — Sanity announcement webhook, verified with `SANITY_WEBHOOK_SECRET`.
+- **`/api/webhooks/sanity`** — Sanity publish webhook for the Academic Resources Vault, verified with `SANITY_RESOURCE_WEBHOOK_SECRET`; keeps the cached vault index fresh.
+- **`/api/resources/index`** and **`/api/resources/upload`** — the vault's public index feed and authenticated resource upload endpoint (upload ceiling `RESOURCE_UPLOAD_MAX_BYTES`, default 4 MB).
 - **`/api/upload-drive`** — private Google Apps Script bridge for large media uploads. Drive backup files are named `FullName_Team1_and_Team2…` (all of a worker's assigned teams, or `Workforce` when none is known), the endpoint tolerates data-URL-prefixed images, and a failed Drive sync is logged instead of failing the worker photo upload silently.
 - **Background sermon sync** — triggered by homepage/Sermon Vault visits, throttled to one run per 15 minutes per server instance.
 - **PWA manifest** — `/manifest.webmanifest`, app name **"ECCF Exco Dashboard"**, scope and start URL `/dashboard`, with shortcuts for Attendance, Workers, First Timers, and Finance.
@@ -916,6 +931,7 @@ Roles are `admin`, `team_lead`, `finance`, and `hall_rep`. Position flags refine
 | **Sunday Announcements** | **Full** | **Full** | CSGB positions only | CSGB positions only | CSGB positions only | CSGB member | No | No |
 | **Meeting Minutes (`/dashboard/minutes`)** | **Full (Read & Write)** | **Full (Read & Write)** | Read-Only (Posted) | Read-Only (Posted) | Read-Only (Posted) | CSGB Read & Write | Read-Only (Posted) | Read-Only (Posted) |
 | **Sermon Management** | **Full** | **Full** | No | No | **Full** | **Full** | No | No |
+| **Academic Resources Vault (`/dashboard/resources`)** | **Full** | **Full** | Academic team only (lead & assistant) | No | No | **Full** | No | No |
 | **QA Portal (`/qa`)** | Public | Public | Public | Public | Public | Public | Public | Public |
 | **Sanity Studio CMS** | Admin | Admin | No | No | **Primary editor** | No | No | No |
 
@@ -926,6 +942,7 @@ Notes:
 - **Welfare is strictly team-scoped**: the Welfare & Medical team (member, lead, or position text), the CSGB, and the Chaplain. Section access and requester-phone visibility are the same set now.
 - **Prayer is strict as well**: `isPrayerTeamAdmin` (CSGB, admin role, Chaplain, Prayer Coordinator, prayer-team leads). Everyone else — including hall reps and outreach leads — is outside.
 - **Sermon desk access** (`canAccessSermons`) is open to **Media leaders** (team key `media`/`media-technical` or team name containing "Media", including Drama/Creative Media, or a legacy media appointment), **CSGB members** (`isCSGBMember`, including role `admin` and board offices), and the **Fellowship Chaplain** (`isChaplain`). Media leads still see the fellowship-wide worker directory (read-only) for birthday and celebration content. Ordinary team leads without Media/CSGB/Chaplain privilege remain blocked.
+- **Vault access** (`canAccessVault`): CSGB/admin accounts and the Chaplain oversee the Academic Resources Vault; every Academic team member also has full vault access, **including assistants** (assistant rank is not a reduced tier for the vault). Other teams have no vault console access; the public `/resources` library itself needs no sign-in at all.
 - **Outreach access** remains a scoped first-timers grant for team leads whose team key/name matches Outreach, Evangelism, or Follow-up.
 - **Hall Reps** are scoped by their approved hall (`hallRef` references the Sanity Halls of Residence table). They see hall workers and hall first-timers, but do not verify team memberships, log general service headcounts, or open welfare/prayer.
 - **Worker offboarding gate** (`canManageSettings`): `isPresident` **or** `isVPAdmin` (VP Admin / Brothers' Coordinator) **or** `canApproveExecutives` (explicit approver flag from a CSGB role or worker-level fallback). General CSGB membership alone does **not** grant offboarding — the Chaplain reaches it only if they hold `canApproveExecutives`. Personal Settings (`/dashboard/settings`) itself is open to every signed-in dashboard user.
@@ -942,6 +959,11 @@ Notes:
 - `/sermons/[slug]` — Dedicated Sermon Player & Timestamp Deep Link (`?t=<seconds>&autoplay=1`)
 - `/updates` — Fellowship Updates / Sunday Bulletins Hub (Category filters, search, email subscribe; `/announcements` redirects here permanently)
 - `/updates/preview` — Internal Studio live preview (`/announcements/preview` redirects here)
+- `/resources` — Academic Resources Vault hub (search, level chips, faculty cards; no sign-in)
+- `/resources/[faculty]` — Faculty programmes and resources
+- `/resources/[faculty]/[department]` — Department courses and resources
+- `/resources/[faculty]/[department]/[course]` — Course resources by session with download links
+- `/coming-soon` — Pre-launch countdown screen (public marketing routes rewrite here while `LAUNCH_AT` is in the future)
 - `/connect` — Connect Hub (First Timer, Welfare, Prayer)
 - `/give` — Giving & Stewardship (Bank transfer details only)
 - `/privacy` — Operational Privacy & Data Protection Policy
@@ -968,6 +990,7 @@ Any other public URL redirects to the homepage instead of a raw 404.
 - `/dashboard/announcements` — Sunday Announcements & Broadcast Engine
 - `/dashboard/minutes` — Meeting Minutes & Secretariat Archive (CSGB Read & Write; EXCO Read-Only when posted)
 - `/dashboard/sermons` — Sermon Management, Transcripts (`CaptionsOff` status badges, Innertube sync, VTT/SRT upload), AI Search Settings & Cache, and RSS Sync
+- `/dashboard/resources` — Academic Resources Vault console (Overview, Library, Review, Upload, Taxonomy; CSGB/Chaplain/Academic team)
 - `/dashboard/settings` — Personal Settings (profile photo, identity details, Light/Dark appearance)
 - `/dashboard/dev/ui-states` — Development-only UI state gallery
 
