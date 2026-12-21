@@ -48,6 +48,8 @@ test.describe('Attendance editing', () => {
     await page.getByRole('combobox', { name: 'Service type' }).click()
     await expect(page.getByRole('option', { name: 'Worship Service' })).toBeVisible()
     await expect(page.getByRole('option', { name: 'Word Service' })).toBeVisible()
+    await expect(page.getByRole('option', { name: 'Wonder Service' })).toBeVisible()
+    await expect(page.getByRole('option', { name: 'Academic Challenge' })).toBeVisible()
     await expect(page.getByRole('option', { name: 'Special Programme' })).toBeVisible()
     await expect(page.getByRole('option', { name: 'Sunday Service' })).toHaveCount(0)
     await expect(page.getByRole('option', { name: 'Academic Service' })).toHaveCount(0)

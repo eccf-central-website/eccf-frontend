@@ -52,6 +52,8 @@ export const SERVICE_TYPES = [
 export const GENERAL_SERVICE_TYPES = [
   'Worship Service',
   'Word Service',
+  'Wonder Service',
+  'Academic Challenge',
   'Special Programme',
 ] as const
 

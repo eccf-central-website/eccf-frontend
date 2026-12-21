@@ -244,6 +244,8 @@ export interface AttendanceLedger {
   serviceType:
     | 'Worship Service'
     | 'Word Service'
+    | 'Wonder Service'
+    | 'Academic Challenge'
     | 'Sunday Service'
     | 'Wednesday Bible Study'
     | 'Academic Service'
