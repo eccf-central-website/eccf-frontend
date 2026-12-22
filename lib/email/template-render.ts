@@ -16,6 +16,8 @@ import {
   emailParagraph,
   emailSectionTitle,
   escapeHtml,
+  FONT_SANS,
+  FONT_SERIF,
   renderEmailLayout,
   type EmailDetailRow,
 } from './render-core'
@@ -148,6 +150,10 @@ export function applyBranding(html: string, branding: EmailBranding): string {
     output = output.split(token).join(replacement)
     output = output.split(token.toUpperCase()).join(replacement)
   }
+  // Typography: the design system inlines its font stacks everywhere, so the
+  // editable stacks are swapped in the same way as the palette.
+  if (branding.headingFont?.trim()) output = output.split(FONT_SERIF).join(branding.headingFont.trim())
+  if (branding.bodyFont?.trim()) output = output.split(FONT_SANS).join(branding.bodyFont.trim())
   return output
 }
 

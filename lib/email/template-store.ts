@@ -24,7 +24,8 @@ import {
 const EMAIL_SETTINGS_QUERY = `*[_type == "emailSettings"][0]{
   organisationName, shortName, motto, venue, address, servicesLine, siteUrl,
   logo, logoUrl, headerWordmark, headerLabel,
-  brandColor, brandLightColor, inkColor, bodyColor, mutedColor, hairlineColor, backgroundColor
+  brandColor, brandLightColor, inkColor, bodyColor, mutedColor, hairlineColor, backgroundColor,
+  headingFont, bodyFont
 }`
 
 const EMAIL_TEMPLATES_QUERY = `*[_type == "emailTemplate"]{

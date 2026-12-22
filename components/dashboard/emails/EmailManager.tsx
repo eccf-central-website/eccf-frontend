@@ -714,6 +714,22 @@ function BrandingPanel({
             onChange={(event) => onChange({ servicesLine: event.target.value })}
           />
         </Field>
+        <Field label="Heading font">
+          <Input
+            value={branding.headingFont}
+            onChange={(event) => onChange({ headingFont: event.target.value })}
+            placeholder="'Belleza', 'Segoe UI', Arial, sans-serif"
+            className="font-mono text-xs"
+          />
+        </Field>
+        <Field label="Body font">
+          <Input
+            value={branding.bodyFont}
+            onChange={(event) => onChange({ bodyFont: event.target.value })}
+            placeholder="'Work Sans', -apple-system, 'Segoe UI', Arial, sans-serif"
+            className="font-mono text-xs"
+          />
+        </Field>
         <Field label="Logo URL">
           <Input value={branding.logoUrl} onChange={(event) => onChange({ logoUrl: event.target.value })} />
         </Field>

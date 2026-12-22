@@ -73,6 +73,8 @@ export interface EmailBranding {
   mutedColor: string
   hairlineColor: string
   backgroundColor: string
+  headingFont: string
+  bodyFont: string
 }
 
 export const DEFAULT_BRANDING: EmailBranding = {
@@ -93,6 +95,8 @@ export const DEFAULT_BRANDING: EmailBranding = {
   mutedColor: '#71809a',
   hairlineColor: '#e6ecf4',
   backgroundColor: '#f4f7fb',
+  headingFont: "'Belleza', 'Segoe UI', Arial, sans-serif",
+  bodyFont: "'Work Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif",
 }
 
 export interface EmailVariableDefinition {

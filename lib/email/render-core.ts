@@ -25,10 +25,10 @@ export const ECCF_EMAIL = {
   logoPath: '/logos/eccf-email-logo.png',
 } as const
 
-const FONT_SANS =
+export const FONT_SANS =
   "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
-const FONT_SERIF = "Georgia, 'Times New Roman', Times, serif"
-const FONT_MONO =
+export const FONT_SERIF = "Georgia, 'Times New Roman', Times, serif"
+export const FONT_MONO =
   "'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, Courier, monospace"
 
 const INK = '#0f172a'
@@ -372,6 +372,12 @@ export function renderEmailLayout({
   <meta name="color-scheme" content="light only">
   <meta name="supported-color-schemes" content="light">
   <title>${escapeHtml(title)}</title>
+  <!-- Web fonts: honoured by Apple Mail / iOS Mail; other clients fall back to the stack below. -->
+  <!--[if !mso]><!-->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Belleza&family=Work+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+  <!--<![endif]-->
   <!--[if mso]>
   <style type="text/css">
     body, table, td, p, a { font-family: Arial, Helvetica, sans-serif !important; }

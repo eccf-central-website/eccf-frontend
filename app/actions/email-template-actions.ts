@@ -141,6 +141,8 @@ export async function saveEmailBrandingAction(branding: EmailBranding): Promise<
         mutedColor: colour(branding.mutedColor, '#71809a'),
         hairlineColor: colour(branding.hairlineColor, '#e6ecf4'),
         backgroundColor: colour(branding.backgroundColor, '#f4f7fb'),
+        headingFont: cleanString(branding.headingFont, 300),
+        bodyFont: cleanString(branding.bodyFont, 300),
       })
       .commit()
   } catch (error) {
