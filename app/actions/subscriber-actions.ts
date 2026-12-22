@@ -2,16 +2,8 @@
 
 import { createPrivateDocument, patchPrivateDocument, sanityPrivateClient } from '@/lib/sanity'
 import { resolveResendFrom } from '@/lib/email/from'
-import {
-  emailButton,
-  emailDetails,
-  emailNotice,
-  emailParagraph,
-  emailSectionTitle,
-  escapeHtml,
-  renderEmailLayout,
-  resolveSiteUrl,
-} from '@/lib/email/layout'
+import { resolveSiteUrl } from '@/lib/email/layout'
+import { renderManagedEmail } from '@/lib/email/template-store'
 import { Resend } from 'resend'
 import { verifyTurnstileToken } from '@/lib/security/turnstile'
 
@@ -80,48 +72,23 @@ export async function subscribeToAnnouncements(formData: FormData): Promise<{
     // Send Welcome Email via Resend
     if (resend) {
       const siteUrl = resolveSiteUrl()
-      const welcomeHtml = renderEmailLayout({
-        preheader: 'You are on the ECCF mailing list. Here is what to expect.',
-        eyebrow: 'Bulletins · Welcome',
-        title: `Welcome to fellowship updates${name ? `, ${escapeHtml(name)}` : ''}`,
-        siteUrl,
-        content: [
-          emailParagraph(
-            'Grace and peace to you! You have successfully subscribed to receive announcements, weekly service bulletins, academic prayer alerts and special event notices from the Edo State University Christian Campus Fellowship.'
-          ),
-          emailSectionTitle('Our weekly gatherings'),
-          emailDetails([
-            { label: 'Venue', value: 'NLT 5, Faculty of Law, ESUI' },
-            { label: 'Sunday', value: 'Worship Encounter · 08:00 AM' },
-            { label: 'Wednesday', value: 'Bible Study · 04:50 PM' },
-          ]),
-          emailParagraph(
-            'Whenever a new announcement is posted by our executive team, a notification will arrive in this inbox so you never miss what God is doing on campus.'
-          ),
-          emailButton({
-            href: `${siteUrl}/updates`,
-            label: 'Read the latest bulletins',
-            siteUrl,
-          }),
-          emailNotice({
-            title: 'No spam, ever',
-            body: 'We only write when there is something worth sharing. Your address stays with the fellowship and is never sold or passed on.',
-            tone: 'neutral',
-          }),
-          emailParagraph(
-            '<em>&ldquo;Raising Spiritual Dynamites and Academic Giants.&rdquo;</em>',
-            { muted: true, small: true, last: true }
-          ),
-        ].join(''),
-        footerNote: `You received this email because ${escapeHtml(email)} was subscribed to fellowship updates at ${siteUrl.replace(/^https?:\/\//, '')}/updates.`,
+      const message = await renderManagedEmail('bulletins.subscriberWelcome', {
+        vars: {
+          name: name ? name : '',
+          nameSuffix: name ? `, ${name}` : '',
+          email,
+          updatesUrl: `${siteUrl}/updates`,
+        },
       })
 
       try {
         const { error: sendError } = await resend.emails.send({
           from: resolveResendFrom('ECCF Bulletins'),
           to: email,
-          subject: 'Welcome to ECCF Announcements & Bulletins',
-          html: welcomeHtml,
+          subject: message?.subject || 'Welcome to ECCF Announcements & Bulletins',
+          ...(message?.html
+            ? { html: message.html }
+            : { text: message?.text || 'Welcome to ECCF Announcements & Bulletins' }),
         })
         if (sendError) {
           console.warn('[subscribeToAnnouncements] Welcome confirmation email delivery rejected by Resend:', sendError?.message || sendError?.name || 'Rejected')

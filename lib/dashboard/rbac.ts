@@ -28,6 +28,7 @@ export type DashboardSection =
   | 'meetingMinutes'
   | 'sermons'
   | 'resources'
+  | 'emails'
   | 'settings'
 
 export type DashboardPermission =
@@ -156,6 +157,7 @@ export const SECTION_PATHS: Record<DashboardSection, string> = {
   meetingMinutes: '/dashboard/minutes',
   sermons: '/dashboard/sermons',
   resources: '/dashboard/resources',
+  emails: '/dashboard/emails',
   settings: '/dashboard/settings',
 }
 
@@ -174,6 +176,8 @@ const SECTION_ACCESS: Record<DashboardSection, readonly WorkerRole[]> = {
   // Base grant is admin-only; the Academic Team and Chaplains pass a predicate
   // inside canAccessSection (ADR-005).
   resources: ['admin'],
+  // Email copy & branding: CSGB members (see canAccessSection).
+  emails: ['admin'],
   // Personal preferences: every signed-in dashboard user has their own
   // Settings page (photo, identity details, theme).
   settings: ['admin', 'team_lead', 'finance', 'hall_rep'],
@@ -642,6 +646,11 @@ export function canAccessSection(
   }
   if (section === 'announcements') {
     return isCSGBMember(currentSession)
+  }
+  if (section === 'emails') {
+    // Same audience as the Sermons desk: Media Team leaders, CSGB members
+    // and the Fellowship Chaplain.
+    return canAccessSermons(currentSession)
   }
   if (section === 'sermons') {
     return canAccessSermons(currentSession)

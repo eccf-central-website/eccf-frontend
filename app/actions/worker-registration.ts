@@ -25,18 +25,10 @@ import { createPrivateDocument, patchPrivateDocument, sanityPrivateClient, sanit
 import { FELLOWSHIP_TEAMS } from '@/lib/dashboard/attendance-constants'
 import { ACADEMIC_LEVELS } from '@/lib/department-constants'
 import { resolveResendFrom } from '@/lib/email/from'
+import { renderManagedEmail } from '@/lib/email/template-store'
 import {
   ECCF_EMAIL,
-  emailButton,
-  emailCodeBlock,
-  emailDetails,
-  emailDivider,
-  emailList,
-  emailNotice,
-  emailParagraph,
-  emailSectionTitle,
   escapeHtml,
-  renderEmailLayout,
   resolveSiteUrl,
 } from '@/lib/email/layout'
 import { verifyTurnstileToken } from '@/lib/security/turnstile'
@@ -465,40 +457,18 @@ async function sendWorkerVerificationEmail({
   const confirmationUrl = new URL('/register', siteUrl)
   confirmationUrl.searchParams.set('selfServiceToken', token)
   const fromAddress = resolveResendFrom('ECCF Workforce')
-  const subject = `[ECCF Workforce] Your Verification Code: ${otp}`
-
-  const emailHtml = renderEmailLayout({
-    preheader: `Your ECCF verification code is ${otp}. It expires in 15 minutes.`,
-    eyebrow: 'Workforce · Security check',
-    title: 'Verify your worker profile',
-    siteUrl,
-    content: [
-      emailParagraph(`Hello ${escapeHtml(fullName || 'Beloved Worker')},`),
-      emailParagraph(
-        'We received a request to open and update your workforce profile on the ECCF portal. For your protection and privacy, your details stay locked until this check is complete.'
-      ),
-      emailCodeBlock({
-        code: otp,
-        caption: 'Your 6-digit verification code',
-        note: 'Enter this code on the registration page to unlock your profile.',
-      }),
-      emailParagraph('Prefer one click? Use the button below instead of typing the code.'),
-      emailButton({
-        href: confirmationUrl.toString(),
-        label: 'Unlock my worker profile',
-        siteUrl,
-      }),
-      emailNotice({
-        title: 'This code expires in 15 minutes',
-        body: 'If you did not ask to update your profile, you can safely ignore this email. Nothing will change until the code is used.',
-        tone: 'neutral',
-      }),
-    ].join(''),
-    footerNote:
-      'You received this email because someone requested access to a worker profile linked to this address.',
+  const managed = await renderManagedEmail('workforce.verification', {
+    vars: {
+      fullName: escapeHtml(fullName || 'Beloved Worker'),
+      otp,
+      confirmationUrl: confirmationUrl.toString(),
+    },
   })
+  const subject = managed?.subject || `[ECCF Workforce] Your Verification Code: ${otp}`
+  const emailHtml = managed?.html || ''
 
-  const plainText = `ECCF Worker Profile Security Verification\n\nHello ${fullName || 'Worker'},\n\nYour 6-digit verification code is: ${otp}\n\nAlternatively, you can unlock your profile using this secure link:\n${confirmationUrl.toString()}\n\nThis code and link expire in 15 minutes.`
+  const plainText =
+    managed?.text || `ECCF Worker Profile Security Verification\n\nHello ${fullName || 'Worker'},\n\nYour 6-digit verification code is: ${otp}\n\nAlternatively, you can unlock your profile using this secure link:\n${confirmationUrl.toString()}\n\nThis code and link expire in 15 minutes.`
 
   if (!selfServiceEmailer) {
     console.warn('[sendWorkerVerificationEmail] Missing selfServiceEmailer (RESEND_API_KEY).')
@@ -554,36 +524,16 @@ async function sendRegistrationOtpEmail({
   otp: string
 }): Promise<{ sent: boolean; simulated: boolean; error?: string }> {
   const fromAddress = resolveResendFrom('ECCF Workforce')
-  const subject = `[ECCF Workforce] Confirm your email: ${otp}`
   const greeting = firstName?.trim() || 'Beloved Worker'
-  const siteUrl = resolveSiteUrl()
-
-  const emailHtml = renderEmailLayout({
-    preheader: `Your ECCF confirmation code is ${otp}. It expires in 10 minutes.`,
-    eyebrow: 'Workforce · Email confirmation',
-    title: 'Confirm your email address',
-    siteUrl,
-    content: [
-      emailParagraph(`Hello ${escapeHtml(greeting)},`),
-      emailParagraph(
-        'You started a worker registration on the ECCF portal. Enter the code below on the registration page to confirm that this email address belongs to you.'
-      ),
-      emailCodeBlock({
-        code: otp,
-        caption: 'Your 6-digit confirmation code',
-        note: 'The code expires in 10 minutes.',
-      }),
-      emailNotice({
-        title: 'Keep this code to yourself',
-        body: 'ECCF will never ask you to share this code with anyone. If you did not start a worker registration, you can ignore this email.',
-        tone: 'neutral',
-      }),
-    ].join(''),
-    footerNote:
-      'You received this email because a worker registration was started with this address.',
+  const managed = await renderManagedEmail('workforce.registrationOtp', {
+    vars: { firstName: escapeHtml(greeting), otp },
   })
+  const subject = managed?.subject || `[ECCF Workforce] Confirm your email: ${otp}`
 
-  const plainText = `ECCF Worker Registration\n\nHello ${greeting},\n\nYour 6-digit email confirmation code is: ${otp}\n\nEnter it on the registration page to continue. This code expires in 10 minutes.\n\nIf you did not start a worker registration, you can ignore this email.`
+  const emailHtml = managed?.html || ''
+
+  const plainText =
+    managed?.text || `ECCF Worker Registration\n\nHello ${greeting},\n\nYour 6-digit email confirmation code is: ${otp}\n\nEnter it on the registration page to continue. This code expires in 10 minutes.\n\nIf you did not start a worker registration, you can ignore this email.`
 
   if (!selfServiceEmailer) {
     console.warn('[sendRegistrationOtpEmail] Missing selfServiceEmailer (RESEND_API_KEY).')
@@ -744,81 +694,37 @@ async function sendFellowshipNewWorkerNotificationEmail(
       : 'No approved team leader on record for the selected teams'
 
   const isUpdate = input.kind === 'update'
-  const subject = isUpdate
-    ? `[ECCF Workforce] Worker Team Update: ${input.fullName}`
-    : `[ECCF Workforce] New Worker Registered: ${input.fullName}`
-  const emailHtml = renderEmailLayout({
-    preheader: isUpdate
-      ? `${input.fullName} has updated their operational teams.`
-      : `${input.fullName} has just completed worker registration.`,
-    eyebrow: isUpdate ? 'Workforce update' : 'Workforce intake',
-    title: isUpdate ? 'Worker teams updated' : 'A new worker has registered',
-    siteUrl,
-    content: [
-      emailParagraph(
-        isUpdate
-          ? `<strong>${escapeHtml(input.fullName)}</strong> has updated their operational teams on the ECCF workforce platform. New team memberships are pending review.`
-          : `<strong>${escapeHtml(input.fullName)}</strong> has just completed registration on the ECCF workforce platform. Here is the summary on record.`
-      ),
-      emailDetails([
-        { label: 'Full name', value: escapeHtml(input.fullName) },
-        { label: 'Email address', value: escapeHtml(input.email) },
-        { label: 'Phone number', value: escapeHtml(input.phoneNumber) },
-        {
-          label: 'Hall & room',
-          value: `${escapeHtml(input.hall)}, Room ${escapeHtml(input.roomNumber)}`,
-        },
-        { label: 'Operational teams', value: escapeHtml(teamsList), accent: true },
-        {
-          label: 'Team leaders notified',
-          value: escapeHtml(leaderSummary),
-          muted: leaderRecipients.length === 0,
-        },
-        ...(input.isExco || !isUpdate
-          ? [
-              {
-                label: 'Executive application',
-                value: escapeHtml(executiveSummary),
-                muted: !input.isExco,
-              },
-            ]
-          : []),
-      ]),
-      emailParagraph(
-        'If you lead one of these teams, please review the worker and verify their membership in <strong>Workers</strong>.'
-      ),
-      emailButton({
-        href: `${siteUrl}/dashboard/workers`,
-        label: 'Review &amp; verify in the Exco dashboard',
-        siteUrl,
-      }),
-    ].join(''),
-    footerNote:
-      'You received this notification because you manage worker intake for the fellowship or lead one of the selected teams.',
+  const managed = await renderManagedEmail(isUpdate ? 'workforce.teamUpdate' : 'workforce.newWorker', {
+    vars: {
+      fullName: escapeHtml(input.fullName),
+      dashboardUrl: `${siteUrl}/dashboard/workers`,
+    },
+    details: [
+      { label: 'Full name', value: escapeHtml(input.fullName) },
+      { label: 'Email address', value: escapeHtml(input.email) },
+      { label: 'Phone number', value: escapeHtml(input.phoneNumber) },
+      { label: 'Hall & room', value: `${escapeHtml(input.hall)}, Room ${escapeHtml(input.roomNumber)}` },
+      { label: 'Operational teams', value: escapeHtml(teamsList), accent: true },
+      { label: 'Team leaders notified', value: escapeHtml(leaderSummary), muted: leaderRecipients.length === 0 },
+      ...(input.isExco || !isUpdate
+        ? [{ label: 'Executive application', value: escapeHtml(executiveSummary), muted: !input.isExco }]
+        : []),
+    ],
   })
+  const subject =
+    managed?.subject ||
+    (isUpdate
+      ? `[ECCF Workforce] Worker Team Update: ${input.fullName}`
+      : `[ECCF Workforce] New Worker Registered: ${input.fullName}`)
+  const emailHtml = managed?.html || ''
 
-  const plainText = isUpdate
-    ? `ECCF Workforce — Worker Team Update\n\n` +
-      `A worker has updated their operational teams:\n\n` +
+  const plainText =
+    managed?.text ||
+    `ECCF Workforce\n\n` +
       `Full Name: ${input.fullName}\n` +
       `Email: ${input.email}\n` +
-      `Phone: ${input.phoneNumber}\n` +
-      `Hall & Room: ${input.hall}, Room ${input.roomNumber}\n` +
-      `Operational Teams: ${teamsList}\n` +
-      `Team Leaders Notified: ${leaderSummary}\n\n` +
-      `If you lead one of these teams, review and verify the new membership on the Exco Portal:\n` +
-      `${siteUrl}/dashboard/workers`
-    : `ECCF Workforce — New Worker Registration\n\n` +
-      `A new worker has completed registration:\n\n` +
-      `Full Name: ${input.fullName}\n` +
-      `Email: ${input.email}\n` +
-      `Phone: ${input.phoneNumber}\n` +
-      `Hall & Room: ${input.hall}, Room ${input.roomNumber}\n` +
-      `Operational Teams: ${teamsList}\n` +
-      `Team Leaders Notified: ${leaderSummary}\n` +
-      `Executive Application: ${executiveSummary}\n\n` +
-      `If you lead one of these teams, review and verify the membership on the Exco Portal:\n` +
-      `${siteUrl}/dashboard/workers`
+      `Operational Teams: ${teamsList}\n\n` +
+      `Review and verify on the Exco Portal:\n${siteUrl}/dashboard/workers`
 
   const { error } = await selfServiceEmailer.emails.send({
     from: resolveResendFrom('ECCF Workforce Intake'),
@@ -860,70 +766,43 @@ export async function sendWorkerRegistrationReceivedEmail(
   const displayName = input.firstName?.trim() || input.fullName.split(' ')[0] || input.fullName
   const teamsList = input.teams.length > 0 ? input.teams.join(', ') : 'Assigned Unit'
   const executiveSummary = formatExecutiveAppSummary(input.executiveApplication, input.isExco)
-  const siteUrl = resolveSiteUrl()
 
-  const subject = `Workforce Registration Received — ${displayName}`
-  const emailHtml = renderEmailLayout({
-    preheader: `We received your workforce registration, ${displayName}. Your Team Leader(s) will review your request.`,
-    eyebrow: 'Workforce · Application Received',
-    title: `Registration Received, ${escapeHtml(displayName)}!`,
-    siteUrl,
-    content: [
-      emailParagraph(
-        'Thank you for submitting your workforce registration with the <strong>Edo State University Christian Campus Fellowship</strong>. Your registration details have been received and forwarded to your Team Leader(s) for review.'
-      ),
-      emailSectionTitle('Your registration summary'),
-      emailDetails([
-        { label: 'Operational teams', value: escapeHtml(teamsList), accent: true },
-        {
-          label: 'Campus residence',
-          value: `${escapeHtml(input.hall)}, Room ${escapeHtml(input.roomNumber)}`,
-        },
-        { label: 'Registered email', value: escapeHtml(input.email) },
-        { label: 'Phone number', value: escapeHtml(input.phoneNumber) },
-        ...(input.isExco
-          ? [
-              {
-                label: 'Executive application',
-                value: `${escapeHtml(executiveSummary)} <span style="font-weight:500;color:#8a5a12;">(pending approval)</span>`,
-              },
-            ]
-          : []),
-      ]),
-      emailSectionTitle('What happens next?'),
-      emailList([
-        '<strong>Team Lead Review:</strong> Your Team Leader(s) have received your request and will review your membership on their leadership portal.',
-        '<strong>No Sign-in Required:</strong> You do not need to sign in or take any extra action right now.',
-        '<strong>Official Welcome:</strong> Once verified by your Team Lead(s), you will receive an official welcome email confirming your active workforce membership.',
-      ]),
-      emailDivider(),
-      emailParagraph(
-        'If you need to update your contact details or campus residence in the future, you can do so anytime using the self-service update on the registration portal.'
-      ),
-    ].join(''),
-    signature: {
-      name: 'ECCF Workforce Office',
-      role: 'Edo State University Christian Campus Fellowship',
-    },
-    footerNote:
-      'You received this email because you submitted a worker registration with the fellowship.',
+  const managed = await renderManagedEmail('workforce.registrationReceived', {
+    vars: { firstName: escapeHtml(displayName) },
+    details: [
+      { label: 'Operational teams', value: escapeHtml(teamsList), accent: true },
+      {
+        label: 'Campus residence',
+        value: `${escapeHtml(input.hall)}, Room ${escapeHtml(input.roomNumber)}`,
+      },
+      { label: 'Registered email', value: escapeHtml(input.email) },
+      { label: 'Phone number', value: escapeHtml(input.phoneNumber) },
+      ...(input.isExco
+        ? [
+            {
+              label: 'Executive application',
+              value: `${escapeHtml(executiveSummary)} <span style="font-weight:500;color:#8a5a12;">(pending approval)</span>`,
+            },
+          ]
+        : []),
+    ],
   })
+  const subject = managed?.subject || `Workforce Registration Received — ${displayName}`
+  const emailHtml = managed?.html || ''
 
-  const plainText = `Workforce Registration Received — ${displayName}\n\n` +
-    `Thank you for submitting your workforce registration with the Edo State University Christian Campus Fellowship (ECCF).\n\n` +
-    `Your request has been received and forwarded to your Team Leader(s) for review.\n\n` +
-    `YOUR REGISTRATION DETAILS:\n` +
-    `- Operational Teams: ${teamsList}\n` +
-    `- Campus Residence: ${input.hall}, Room ${input.roomNumber}\n` +
-    `- Registered Email: ${input.email}\n` +
-    `- Registered Phone: ${input.phoneNumber}\n\n` +
-    `WHAT HAPPENS NEXT:\n` +
-    `1. Your Team Leader(s) will review your membership on their leadership portal.\n` +
-    `2. You do not need to sign in or take any extra action right now.\n` +
-    `3. Once verified, you will receive an official welcome email confirming your active workforce membership.\n\n` +
-    `Edo State University Christian Campus Fellowship (ECCF)\n` +
-    `${ECCF_EMAIL.address}\n` +
-    `${ECCF_EMAIL.venue}`
+  const plainText =
+    managed?.text ||
+    `Workforce Registration Received — ${displayName}\n\n` +
+      `Thank you for submitting your workforce registration with the Edo State University Christian Campus Fellowship (ECCF).\n\n` +
+      `Your request has been received and forwarded to your Team Leader(s) for review.\n\n` +
+      `YOUR REGISTRATION DETAILS:\n` +
+      `- Operational Teams: ${teamsList}\n` +
+      `- Campus Residence: ${input.hall}, Room ${input.roomNumber}\n` +
+      `- Registered Email: ${input.email}\n` +
+      `- Registered Phone: ${input.phoneNumber}\n\n` +
+      `Edo State University Christian Campus Fellowship (ECCF)\n` +
+      `${ECCF_EMAIL.address}\n` +
+      `${ECCF_EMAIL.venue}`
 
   await selfServiceEmailer.emails.send({
     from: resolveResendFrom('ECCF Workforce Intake'),
@@ -961,90 +840,46 @@ export async function sendWorkerWelcomeEmail(
   const siteUrl = resolveSiteUrl()
   const registerUrl = `${siteUrl}/register`
 
-  const subject = `Welcome to the ECCF Workforce Platform, ${displayName}!`
-  const emailHtml = renderEmailLayout({
-    preheader: `Your worker profile is active. Here is what you can do next, ${displayName}.`,
-    eyebrow: 'Workforce · Welcome',
-    title: `Welcome to the workforce family, ${escapeHtml(displayName)}!`,
-    siteUrl,
-    content: [
-      emailParagraph(
-        'It is a joy to welcome you into the workforce family of the <strong>Edo State University Christian Campus Fellowship</strong>! Your membership has been reviewed and verified by your Team Leader(s). Thank you for making yourself available for service in God&rsquo;s house.'
-      ),
-      emailSectionTitle('Your registered details'),
-      emailDetails([
-        { label: 'Operational teams', value: escapeHtml(teamsList), accent: true },
-        {
-          label: 'Campus residence',
-          value: `${escapeHtml(input.hall)}, Room ${escapeHtml(input.roomNumber)}`,
-        },
-        { label: 'Registered email', value: escapeHtml(input.email) },
-        { label: 'Phone number', value: escapeHtml(input.phoneNumber) },
-        ...(input.isExco
-          ? [
-              {
-                label: 'Executive application',
-                value: `${escapeHtml(executiveSummary)} <span style="font-weight:500;color:#8a5a12;">(pending approval)</span>`,
-              },
-            ]
-          : []),
-      ]),
-      emailSectionTitle('What you can do on the platform'),
-      emailList([
-        '<strong>Keep Your Info Current:</strong> Moved to a new room or changed your phone number? Update your details anytime so the fellowship stays connected with you.',
-        '<strong>Update your assigned Team(s) for each session.</strong>',
-        '<strong>Upload and Update a decent and clear picture of yourself.</strong> This enables us to design a birthday flyer and celebrate with you on your Birthday.',
-        '<strong>Membership Verification:</strong> Your team leader(s) will verify your active membership on the leadership portal.',
-      ]),
-      emailDivider(),
-      emailSectionTitle('How to update your information anytime'),
-      emailParagraph(
-        'You do not need to register from scratch when your details change. Follow these quick steps:'
-      ),
-      emailList(
-        [
-          `Go to the registration portal at <a href="${registerUrl}" style="color:#0077cc;font-weight:600;text-decoration:underline;">${escapeHtml(registerUrl.replace(/^https?:\/\//, ''))}</a>.`,
-          `Enter your registered phone number (<strong>${escapeHtml(input.phoneNumber)}</strong>) or email address in Step 1.`,
-          'The platform will recognise your profile and send a secure 6-digit confirmation code to this email address.',
-          'Enter the code to unlock self-service editing. You can then update your photo, assigned teams, or room number in seconds.',
-        ],
-        { ordered: true }
-      ),
+  const managed = await renderManagedEmail('workforce.welcome', {
+    vars: { firstName: escapeHtml(displayName), registerUrl },
+    details: [
+      { label: 'Operational teams', value: escapeHtml(teamsList), accent: true },
+      {
+        label: 'Campus residence',
+        value: `${escapeHtml(input.hall)}, Room ${escapeHtml(input.roomNumber)}`,
+      },
+      { label: 'Registered email', value: escapeHtml(input.email) },
+      { label: 'Phone number', value: escapeHtml(input.phoneNumber) },
       ...(input.isExco
         ? [
-            emailNotice({
-              title: 'A note for executive applicants',
-              body: `Your application for <strong>${escapeHtml(executiveSummary)}</strong> has been submitted to the Fellowship President. Once approved, your executive dashboard access will be activated automatically and you will receive a separate approval email with access guidelines.`,
-              tone: 'warning',
-            }),
+            {
+              label: 'Executive application',
+              value: `${escapeHtml(executiveSummary)} <span style="font-weight:500;color:#8a5a12;">(pending approval)</span>`,
+            },
           ]
         : []),
-      emailButton({ href: registerUrl, label: 'Open the workforce portal', siteUrl }),
-    ].join(''),
-    signature: {
-      name: 'ECCF Workforce Office',
-      role: 'Edo State University Christian Campus Fellowship',
-    },
-    footerNote:
-      'You received this email because you completed worker registration with the fellowship.',
+    ],
   })
+  const subject = managed?.subject || `Welcome to the ECCF Workforce Platform, ${displayName}!`
+  const emailHtml = managed?.html || ''
 
-  const plainText = `Welcome to ECCF Workforce, ${displayName}!\n\n` +
-    `We are overjoyed to welcome you into the workforce family of the Edo State University Christian Campus Fellowship (ECCF).\n\n` +
-    `YOUR REGISTERED DETAILS:\n` +
-    `- Operational Teams: ${teamsList}\n` +
-    `- Campus Residence: ${input.hall}, Room ${input.roomNumber}\n` +
-    `- Registered Email: ${input.email}\n` +
-    `- Registered Phone: ${input.phoneNumber}\n` +
-    (input.isExco ? `- Executive Application: ${executiveSummary} (Pending Presidential Approval)\n` : '') +
-    `\nHOW TO UPDATE YOUR INFORMATION ANYTIME:\n` +
-    `1. Visit ${registerUrl}\n` +
-    `2. Enter your phone number (${input.phoneNumber}) or email in Step 1\n` +
-    `3. Receive a 6-digit confirmation code on this email address\n` +
-    `4. Enter the code to unlock self-service profile and photo editing.\n\n` +
-    `Edo State University Christian Campus Fellowship (ECCF)\n` +
-    `${ECCF_EMAIL.address}\n` +
-    `${ECCF_EMAIL.venue}`
+  const plainText =
+    managed?.text ||
+    `Welcome to ECCF Workforce, ${displayName}!\n\n` +
+      `We are overjoyed to welcome you into the workforce family of the Edo State University Christian Campus Fellowship (ECCF).\n\n` +
+      `YOUR REGISTERED DETAILS:\n` +
+      `- Operational Teams: ${teamsList}\n` +
+      `- Campus Residence: ${input.hall}, Room ${input.roomNumber}\n` +
+      `- Registered Email: ${input.email}\n` +
+      `- Registered Phone: ${input.phoneNumber}\n\n` +
+      `HOW TO UPDATE YOUR INFORMATION ANYTIME:\n` +
+      `1. Visit ${registerUrl}\n` +
+      `2. Enter your phone number or email in Step 1\n` +
+      `3. Receive a 6-digit confirmation code on this email address\n` +
+      `4. Enter the code to unlock self-service profile and photo editing.\n\n` +
+      `Edo State University Christian Campus Fellowship (ECCF)\n` +
+      `${ECCF_EMAIL.address}\n` +
+      `${ECCF_EMAIL.venue}`
 
   await selfServiceEmailer.emails.send({
     from: resolveResendFrom('ECCF Workforce'),

@@ -2,13 +2,11 @@ import { NextRequest, NextResponse } from 'next/server'
 import { sanityClient, sanityPrivateClient, sanityWriteClient } from '@/lib/sanity'
 import { resolveResendFrom } from '@/lib/email/from'
 import {
-  emailButton,
-  emailDetails,
   emailRichText,
   escapeHtml,
-  renderEmailLayout,
   resolveSiteUrl,
 } from '@/lib/email/layout'
+import { renderManagedEmail } from '@/lib/email/template-store'
 import { Resend } from 'resend'
 import { constantTimeStringEqual } from '@/lib/security/constant-time'
 
@@ -138,23 +136,17 @@ export async function POST(req: NextRequest) {
       },
     ]
 
-    const emailHtml = renderEmailLayout({
-      preheader: title,
-      eyebrow: `Bulletin · ${escapeHtml(category)}`,
-      title: escapeHtml(title),
-      siteUrl: appUrl,
-      content: [
-        formattedDate || doc.time || doc.location ? emailDetails(detailRows) : '',
+    const managed = await renderManagedEmail('bulletins.broadcast', {
+      vars: {
+        title: escapeHtml(title),
+        category: escapeHtml(category),
         contentHtml,
-        emailButton({
-          href: `${appUrl}/updates`,
-          label: 'Read this bulletin online',
-          siteUrl: appUrl,
-        }),
-      ].join(''),
-      footerNote:
-        'You received this bulletin because you subscribed to fellowship updates on our website.',
+        updatesUrl: `${appUrl}/updates`,
+      },
+      details: formattedDate || doc.time || doc.location ? detailRows : [],
     })
+    const emailHtml = managed?.html || ''
+    const subject = managed?.subject || `[ECCF Bulletin] ${title}`
 
     // Broadcast in chunks using Resend batch API (up to 100 per batch)
     const BATCH_SIZE = 100
@@ -165,7 +157,7 @@ export async function POST(req: NextRequest) {
       const batchPayload = chunk.map((subscriberEmail) => ({
         from: resolveResendFrom('ECCF Bulletins'),
         to: subscriberEmail,
-        subject: `[ECCF Bulletin] ${title}`,
+        subject,
         html: emailHtml,
       }))
 

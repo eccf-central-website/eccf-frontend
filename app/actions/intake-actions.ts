@@ -5,6 +5,7 @@ import { revalidatePath } from 'next/cache'
 import { Resend } from 'resend'
 import { encrypt, createBlindIndex } from '@/lib/encryption'
 import { resolveResendFrom } from '@/lib/email/from'
+import { renderManagedEmail } from '@/lib/email/template-store'
 import { verifyTurnstileToken } from '@/lib/security/turnstile'
 
 // Initialize Resend with the API key from environment variables
@@ -66,11 +67,12 @@ export async function submitFirstTimer(formData: FormData) {
 
     // Email only a pointer; keep first-timer details inside the protected dashboard.
     if (resend) {
+      const message = await renderManagedEmail('intake.firstTimer')
       await resend.emails.send({
         from: resolveResendFrom('ECCF Connect'),
         to: NOTIFY_EMAIL,
-        subject: 'New first-timer form received',
-        text: 'A first-timer form was submitted. Sign in to the ECCF dashboard to review it.',
+        subject: message?.subject || 'New first-timer form received',
+        text: message?.text || 'A first-timer form was submitted. Sign in to the ECCF dashboard to review it.',
       })
     }
     
@@ -110,11 +112,12 @@ export async function submitWelfareRequest(formData: FormData) {
 
     // Welfare details are sensitive; email only a pointer to the protected dashboard.
     if (resend) {
+      const message = await renderManagedEmail('intake.welfare')
       await resend.emails.send({
         from: resolveResendFrom('ECCF Welfare'),
         to: NOTIFY_EMAIL,
-        subject: 'New welfare request received',
-        text: 'A welfare request was submitted. Sign in to the ECCF dashboard to review it.',
+        subject: message?.subject || 'New welfare request received',
+        text: message?.text || 'A welfare request was submitted. Sign in to the ECCF dashboard to review it.',
       })
     }
 
@@ -187,12 +190,15 @@ export async function submitPrayerRequest(formData: FormData) {
 
     // Send Email Notification
     if (resend && recipients.length > 0) {
+      const message = await renderManagedEmail('intake.prayer')
+      const subject = message?.subject || 'New prayer request received'
+      const text = message?.text || 'A prayer request was submitted. Sign in to the ECCF dashboard to review it.'
       try {
         await resend.emails.send({
           from: resolveResendFrom('ECCF Prayer Network'),
           to: recipients,
-          subject: 'New prayer request received',
-          text: 'A prayer request was submitted. Sign in to the ECCF dashboard to review it.',
+          subject,
+          text,
         })
       } catch (emailErr) {
         console.error('Failed to send prayer request email to all recipients:', emailErr)
@@ -202,8 +208,8 @@ export async function submitPrayerRequest(formData: FormData) {
             await resend.emails.send({
               from: resolveResendFrom('ECCF Prayer Network'),
               to: NOTIFY_EMAIL,
-              subject: 'New prayer request received',
-              text: 'A prayer request was submitted. Sign in to the ECCF dashboard to review it.',
+              subject,
+              text,
             })
           } catch (fallbackErr) {
             console.error('Fallback email to fellowship address failed:', fallbackErr)

@@ -13,6 +13,7 @@ import {
   HeartHandshake,
   LayoutDashboard,
   LibraryBig,
+  Mail,
   Megaphone,
   NotebookPen,
   Radio,
@@ -85,6 +86,12 @@ export const NAV_ITEMS: readonly NavItem[] = [
     href: SECTION_PATHS.resources,
     icon: LibraryBig,
   },
+  {
+    section: 'emails',
+    label: 'Automated Emails',
+    href: SECTION_PATHS.emails,
+    icon: Mail,
+  },
   // Settings is a real RBAC section but is rendered as the pinned sidebar
   // footer item and the pinned All-sheet entry, never in the flat list.
   { section: 'settings', label: 'Settings', href: SECTION_PATHS.settings, icon: Settings },
@@ -98,7 +105,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
   {
     id: 'stewardship',
     label: 'Stewardship',
-    sections: ['finance', 'announcements', 'meetingMinutes', 'sermons'],
+    sections: ['finance', 'announcements', 'meetingMinutes', 'sermons', 'emails'],
   },
 ]
 

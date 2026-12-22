@@ -6,13 +6,11 @@ import { isCSGBMember } from '@/lib/dashboard/rbac'
 import { sanityClient, sanityPrivateClient, sanityWriteClient } from '@/lib/sanity'
 import { resolveResendFrom } from '@/lib/email/from'
 import {
-  emailButton,
-  emailDetails,
   emailRichText,
   escapeHtml,
-  renderEmailLayout,
   resolveSiteUrl,
 } from '@/lib/email/layout'
+import { renderManagedEmail } from '@/lib/email/template-store'
 import { Resend } from 'resend'
 
 const resend = process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KEY) : null
@@ -90,23 +88,17 @@ export async function broadcastAnnouncementManually(announcementId: string): Pro
       },
     ]
 
-    const emailHtml = renderEmailLayout({
-      preheader: title,
-      eyebrow: `Bulletin · ${escapeHtml(category)}`,
-      title: escapeHtml(title),
-      siteUrl,
-      content: [
-        formattedDate || doc.time || doc.location ? emailDetails(detailRows) : '',
+    const managed = await renderManagedEmail('bulletins.broadcast', {
+      vars: {
+        title: escapeHtml(title),
+        category: escapeHtml(category),
         contentHtml,
-        emailButton({
-          href: `${siteUrl}/updates`,
-          label: 'Read this bulletin online',
-          siteUrl,
-        }),
-      ].join(''),
-      footerNote:
-        'You received this bulletin because you subscribed to fellowship updates on our website.',
+        updatesUrl: `${siteUrl}/updates`,
+      },
+      details: formattedDate || doc.time || doc.location ? detailRows : [],
     })
+    const emailHtml = managed?.html || ''
+    const subject = managed?.subject || `[ECCF Bulletin] ${title}`
 
     const BATCH_SIZE = 100
     let deliveredCount = 0
@@ -116,7 +108,7 @@ export async function broadcastAnnouncementManually(announcementId: string): Pro
       const batchPayload = chunk.map((subscriberEmail) => ({
         from: resolveResendFrom('ECCF Bulletins'),
         to: subscriberEmail,
-        subject: `[ECCF Bulletin] ${title}`,
+        subject,
         html: emailHtml,
       }))
 
