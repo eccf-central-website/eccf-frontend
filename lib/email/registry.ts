@@ -10,7 +10,7 @@
  * editor/preview (client), so it must stay free of `server-only` imports.
  */
 
-import type { EmailDetailRow } from './render-core'
+import { FONT_SANS, type EmailDetailRow } from './render-core'
 
 export type NoticeTone = 'info' | 'success' | 'warning' | 'neutral'
 
@@ -510,7 +510,7 @@ export const MANAGED_EMAILS: readonly ManagedEmailDefinition[] = [
     variables: [
       { key: 'title', description: 'Announcement title', sample: 'Midweek Prayer Night' },
       { key: 'category', description: 'Announcement category', sample: 'PRAYER' },
-      { key: 'contentHtml', description: 'The announcement body (rich text)', sample: '<p>Join us for a night of prayer and intercession as we seek the face of God for the campus, our academics and our families.</p>' },
+      { key: 'contentHtml', description: 'The announcement body (rich text)', sample: `<p style="margin:0 0 15px 0;font-family:${FONT_SANS};font-size:15px;line-height:1.72;color:#3d4c63;">Join us for a night of prayer and intercession as we seek the face of God for the campus, our academics and our families.</p>` },
       { key: 'updatesUrl', description: 'Updates page link', sample: 'https://eccffamily.org/updates' },
     ],
     sampleDetails: [

@@ -414,7 +414,7 @@ export function renderEmailLayout({
     }
   </style>
 </head>
-<body bgcolor="#f4f7fb" style="margin:0;padding:0;background-color:#f4f7fb;">
+<body bgcolor="#f4f7fb" style="margin:0;padding:0;background-color:#f4f7fb;font-family:${FONT_SANS};">
   ${
     preheader
       ? `<div style="display:none;max-height:0;overflow:hidden;mso-hide:all;font-size:1px;line-height:1px;color:#f4f7fb;opacity:0;">${escapeHtml(preheader)}&#8199;&#65279;&#8199;&#65279;&#8199;&#65279;&#8199;&#65279;</div>`
