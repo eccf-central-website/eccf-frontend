@@ -52,7 +52,8 @@ export default async function VaultLayout({
   return (
     <>
       <Navbar />
-      <main className="public-site flex w-full max-w-full flex-1 flex-col overflow-x-clip">
+      {/* Offset the fixed navbar so page eyebrows/headings are never hidden under it. */}
+      <main className="public-site flex w-full max-w-full flex-1 flex-col overflow-x-clip pt-16 sm:pt-20">
         {children}
       </main>
       <Footer settings={settings} />
