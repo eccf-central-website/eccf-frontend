@@ -6,15 +6,15 @@ import Image from 'next/image'
 export const THEME_STORAGE_KEY = 'eccf_dashboard_theme'
 
 export interface LoadingStateProps {
-  /** When true, renders centered full-viewport overlay with soft glassmorphic backdrop. */
+  /** When true, renders a centered full-viewport overlay. */
   fullscreen?: boolean
-  /** Size variant of the animated emblem and ring. */
+  /** Size variant of the spinner and emblem. */
   size?: 'sm' | 'md' | 'lg'
   /**
    * Theme palette: 'light', 'dark', or 'auto'.
-   * When 'auto' (default), dynamically adapts to the user's dashboard theme setting
-   * (stored in localStorage under 'eccf_dashboard_theme'), the active <html> dark class,
-   * or the current route context.
+   * When 'auto' (default), dynamically adapts to the user's dashboard theme
+   * setting (stored in localStorage under 'eccf_dashboard_theme'), the active
+   * <html> dark class, or the current route context.
    */
   theme?: 'light' | 'dark' | 'auto'
   /** Minimum milliseconds to display before allowing fade-out. */
@@ -50,11 +50,6 @@ function resolveThemeSetting(explicitTheme?: 'light' | 'dark' | 'auto'): 'light'
       ) {
         return 'dark'
       }
-
-      // Check OS/system preference as secondary fallback
-      if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
-        return 'dark'
-      }
     } catch {
       // In restricted environments, fallback below
     }
@@ -74,9 +69,17 @@ export default function LoadingState({
 }: LoadingStateProps) {
   const [visible, setVisible] = useState(true)
   const [fading, setFading] = useState(false)
+  const [mounted, setMounted] = useState(false)
   const [resolvedTheme, setResolvedTheme] = useState<'light' | 'dark'>(() =>
     resolveThemeSetting(theme)
   )
+
+  // The theme can only be resolved in the browser. Render nothing on the
+  // server and during hydration so the loader never paints one theme and then
+  // snaps to the other.
+  useEffect(() => {
+    setMounted(true)
+  }, [])
 
   useEffect(() => {
     if (theme === 'light' || theme === 'dark') {
@@ -116,141 +119,65 @@ export default function LoadingState({
       const hideTimer = setTimeout(() => {
         setVisible(false)
         onReady?.()
-      }, 400) // 400ms fade duration
+      }, 300) // fade duration
       return () => clearTimeout(hideTimer)
     }, minDurationMs)
 
     return () => clearTimeout(timer)
   }, [minDurationMs, onReady])
 
-  if (!visible) return null
+  if (!visible || !mounted) return null
 
   const isDark = resolvedTheme === 'dark'
 
-  // Dimensions map for outer ring and inner emblem
   const sizeMap = {
-    sm: {
-      ring: 'h-12 w-12',
-      glow: 'h-16 w-16',
-      logo: 24,
-      logoBox: 'h-6 w-6',
-      fontSize: 'text-xs',
-    },
-    md: {
-      ring: 'h-20 w-20',
-      glow: 'h-28 w-28',
-      logo: 40,
-      logoBox: 'h-10 w-10',
-      fontSize: 'text-sm',
-    },
-    lg: {
-      ring: 'h-28 w-28',
-      glow: 'h-36 w-36',
-      logo: 56,
-      logoBox: 'h-14 w-14',
-      fontSize: 'text-base',
-    },
+    sm: { ring: 'h-12 w-12', logo: 20, fontSize: 'text-xs' },
+    md: { ring: 'h-20 w-20', logo: 34, fontSize: 'text-sm' },
+    lg: { ring: 'h-28 w-28', logo: 48, fontSize: 'text-base' },
   }[size]
 
   const content = (
     <div
-      className={`relative z-10 flex flex-col items-center justify-center text-center select-none transition-opacity duration-400 ${
+      className={`relative z-10 flex flex-col items-center justify-center text-center select-none transition-opacity duration-300 ${
         fading ? 'opacity-0' : 'opacity-100'
       } ${className}`}
     >
-      {/* Animated Emblem Anchor */}
+      {/* Emblem: one spinner ring around the crest, nothing else. */}
       <div className="relative flex items-center justify-center">
-        {/* Ambient Blue Breathing Glow */}
         <div
-          className={`absolute rounded-full bg-gradient-to-tr transition-all duration-700 pointer-events-none ${
+          className={`animate-spin rounded-full border-2 motion-reduce:animate-none ${
             isDark
-              ? 'from-sky-500/25 via-[#0095ff]/30 to-blue-600/20 blur-2xl animate-pulse'
-              : 'from-sky-400/25 via-[#0095ff]/20 to-blue-600/10 blur-xl animate-pulse'
-          } ${sizeMap.glow}`}
-          aria-hidden="true"
-        />
-
-        {/* Outer Orbiting Ring 1 (Smooth Clockwise Spin) */}
-        <div
-          className={`rounded-full border-2 border-transparent border-t-[#0095ff] animate-spin transition-all duration-700 ease-linear ${
-            isDark
-              ? 'border-r-sky-400/60 shadow-[0_0_18px_rgba(0,149,255,0.35)]'
-              : 'border-r-sky-300/40'
+              ? 'border-white/15 border-t-sky-400'
+              : 'border-slate-300 border-t-[#0077cc]'
           } ${sizeMap.ring}`}
-          style={{ animationDuration: '1.4s' }}
+          style={{ animationDuration: '1.1s' }}
           aria-hidden="true"
         />
-
-        {/* Counter Orbiting Subtle Ring 2 (Gentle Counter-clockwise Spin) */}
-        <div
-          className={`absolute rounded-full border border-transparent animate-spin pointer-events-none transition-colors duration-500 ${
-            isDark
-              ? 'border-b-sky-300/40 border-l-[#0095ff]/30'
-              : 'border-b-sky-400/30 border-l-[#0095ff]/20'
-          } ${sizeMap.ring}`}
-          style={{ animationDuration: '2.8s', animationDirection: 'reverse' }}
-          aria-hidden="true"
-        />
-
-        {/* Centered ECCF Logo with Gentle Breathing Motion */}
-        <div
-          className={`absolute flex items-center justify-center rounded-full transition-all duration-500 ${
-            isDark
-              ? 'p-1.5 bg-white/[0.04] shadow-[0_0_16px_rgba(0,149,255,0.22)] border border-white/5'
-              : ''
-          } ${sizeMap.logoBox}`}
-        >
-          <div className="relative h-full w-full animate-pulse transition-transform duration-1000 ease-in-out">
-            <Image
-              src="/logos/ECCF LOGO.png"
-              alt="ECCF Logo"
-              width={sizeMap.logo}
-              height={sizeMap.logo}
-              className="h-full w-full object-contain drop-shadow-sm"
-              priority
-            />
-          </div>
+        <div className="absolute flex items-center justify-center">
+          <Image
+            src="/logos/ECCF LOGO.png"
+            alt=""
+            width={sizeMap.logo}
+            height={sizeMap.logo}
+            className="object-contain"
+            priority
+          />
         </div>
       </div>
 
-      {/* Typography & Animated Dots Indicator */}
       {message && (
         <div className="mt-5 space-y-1">
-          <div className="flex items-center justify-center gap-1.5">
-            <span
-              className={`font-sans font-semibold tracking-tight leading-none transition-colors duration-300 ${
-                isDark ? 'text-slate-100 drop-shadow-sm' : 'text-slate-800'
-              } ${sizeMap.fontSize}`}
-            >
-              {message}
-            </span>
-            {/* Elegant Sequential Bouncing Dots */}
-            <span className="inline-flex items-center gap-1 ml-1 pt-0.5">
-              <span
-                className={`h-1.5 w-1.5 shrink-0 rounded-full bg-[#0095ff] animate-bounce transition-all ${
-                  isDark ? 'shadow-[0_0_8px_rgba(0,149,255,0.7)]' : ''
-                }`}
-                style={{ animationDelay: '0ms', animationDuration: '1s' }}
-              />
-              <span
-                className={`h-1.5 w-1.5 shrink-0 rounded-full bg-sky-400 animate-bounce transition-all ${
-                  isDark ? 'shadow-[0_0_8px_rgba(56,189,248,0.7)]' : ''
-                }`}
-                style={{ animationDelay: '200ms', animationDuration: '1s' }}
-              />
-              <span
-                className={`h-1.5 w-1.5 shrink-0 rounded-full bg-sky-300 animate-bounce transition-all ${
-                  isDark ? 'shadow-[0_0_8px_rgba(125,211,252,0.7)]' : ''
-                }`}
-                style={{ animationDelay: '400ms', animationDuration: '1s' }}
-              />
-            </span>
-          </div>
-
+          <p
+            className={`font-sans font-semibold tracking-tight transition-colors duration-300 ${
+              isDark ? 'text-white' : 'text-slate-900'
+            } ${sizeMap.fontSize}`}
+          >
+            {message}
+          </p>
           {subtext && (
             <p
-              className={`text-xs font-normal tracking-wide max-w-xs mx-auto transition-colors duration-300 ${
-                isDark ? 'text-slate-400/90' : 'text-slate-500'
+              className={`mx-auto max-w-xs text-xs font-normal tracking-wide transition-colors duration-300 ${
+                isDark ? 'text-slate-400' : 'text-slate-600'
               }`}
             >
               {subtext}
@@ -266,26 +193,10 @@ export default function LoadingState({
       <div
         role="status"
         aria-live="polite"
-        className={`fixed inset-0 z-50 flex items-center justify-center transition-all duration-400 ${
-          fading ? 'opacity-0 pointer-events-none' : 'opacity-100'
-        } ${
-          isDark
-            ? 'bg-[#0a0e19]/96 backdrop-blur-xl text-slate-100'
-            : 'bg-[#fafaf9]/92 backdrop-blur-md text-slate-800'
-        }`}
+        className={`fixed inset-0 z-50 flex items-center justify-center transition-opacity duration-300 ${
+          fading ? 'pointer-events-none opacity-0' : 'opacity-100'
+        } ${isDark ? 'bg-[#0a0e19] text-slate-100' : 'bg-[#fafaf9] text-slate-900'}`}
       >
-        {/* Soft Radial Atmospheric Aura */}
-        {isDark ? (
-          <div
-            className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_45%,rgba(0,149,255,0.14)_0%,rgba(10,14,25,0)_65%)]"
-            aria-hidden="true"
-          />
-        ) : (
-          <div
-            className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_45%,rgba(0,149,255,0.06)_0%,rgba(250,250,249,0)_70%)]"
-            aria-hidden="true"
-          />
-        )}
         {content}
       </div>
     )
@@ -295,7 +206,7 @@ export default function LoadingState({
     <div
       role="status"
       aria-live="polite"
-      className={`w-full py-12 flex items-center justify-center transition-opacity duration-400 ${
+      className={`flex w-full items-center justify-center py-12 transition-opacity duration-300 ${
         fading ? 'opacity-0' : 'opacity-100'
       }`}
     >
