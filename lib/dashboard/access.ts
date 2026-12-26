@@ -93,6 +93,9 @@ export interface RawWorkerPosition {
   _key?: string
   kind: 'team' | 'hall' | 'csgb'
   team?: { _ref?: string; _id?: string; name?: string; key?: string } | string
+  teamId?: string
+  teamKey?: string
+  teamName?: string
   csgbRole?: { _ref?: string; _id?: string; title?: string; key?: string; canApproveExecutives?: boolean } | string
   csgbRoleId?: string
   csgbRoleKey?: string
@@ -113,6 +116,9 @@ export interface RawWorkerPosition {
 export interface RawWorkerMembership {
   _key?: string
   team?: { _ref?: string; _id?: string; name?: string; key?: string } | string
+  teamId?: string
+  teamKey?: string
+  teamName?: string
   status?: 'pending' | 'verified' | 'rejected'
   decidedBy?: string
   decidedById?: string
@@ -192,9 +198,9 @@ export function deriveAccess(worker: RawWorkerDoc | null | undefined): WorkerAcc
   const rawPositions: RawWorkerPosition[] = Array.isArray(worker.positions) ? worker.positions : []
   const parsedPositions: WorkerPosition[] = rawPositions.map((pos) => {
     const teamObj = typeof pos.team === 'object' && pos.team !== null ? pos.team : undefined
-    const teamId = teamObj?._id || teamObj?._ref || (typeof pos.team === 'string' ? pos.team : undefined)
-    const teamKey = teamObj?.key || undefined
-    const teamName = teamObj?.name || undefined
+    const teamId = pos.teamId || teamObj?._id || teamObj?._ref || (typeof pos.team === 'string' ? pos.team : undefined)
+    const teamKey = pos.teamKey || teamObj?.key || undefined
+    const teamName = teamObj?.name || pos.teamName || undefined
 
     const isCsgb = pos.kind === 'csgb'
     const csgbObj = isCsgb && typeof pos.csgbRole === 'object' && pos.csgbRole !== null ? pos.csgbRole : undefined
@@ -237,9 +243,9 @@ export function deriveAccess(worker: RawWorkerDoc | null | undefined): WorkerAcc
   const rawMemberships: RawWorkerMembership[] = Array.isArray(worker.memberships) ? worker.memberships : []
   const parsedMemberships: WorkerMembership[] = rawMemberships.map((mem) => {
     const teamObj = typeof mem.team === 'object' && mem.team !== null ? mem.team : undefined
-    const teamId = teamObj?._id || teamObj?._ref || (typeof mem.team === 'string' ? mem.team : undefined)
-    const teamKey = teamObj?.key || undefined
-    const teamName = teamObj?.name || undefined
+    const teamId = mem.teamId || teamObj?._id || teamObj?._ref || (typeof mem.team === 'string' ? mem.team : undefined)
+    const teamKey = mem.teamKey || teamObj?.key || undefined
+    const teamName = teamObj?.name || mem.teamName || undefined
 
     return {
       _key: mem._key,
@@ -426,4 +432,74 @@ export function deriveAccess(worker: RawWorkerDoc | null | undefined): WorkerAcc
     positions: parsedPositions,
     memberships: parsedMemberships,
   }
+}
+
+const GENERIC_TEAM_LABELS = new Set([
+  'exco',
+  'executive',
+  'executive council',
+  'all',
+  'none',
+  'general',
+  'other',
+  'unassigned',
+])
+
+function isGenericTeamLabel(value?: string | null): boolean {
+  const normalized = (value || '').trim().toLowerCase()
+  return !normalized || GENERIC_TEAM_LABELS.has(normalized)
+}
+
+/**
+ * Derive session `team`, `teams`, and `leadingTeam` from authoritative
+ * approved `positions[]` first, falling back to legacy worker fields only when
+ * no approved team appointment exists.
+ */
+export function deriveSessionTeamFields(
+  worker: {
+    team?: { name?: string } | string | null
+    teams?: unknown
+    leadingTeam?: { name?: string } | string | null
+  },
+  access: WorkerAccess
+): {
+  team: string
+  teams: string[]
+  leadingTeam?: string
+} {
+  const approvedTeamPositions = access.positions.filter(
+    (p) => p.status === 'approved' && p.kind === 'team'
+  )
+  const primaryTeamPosition =
+    approvedTeamPositions.find((p) => p.rank !== 'assistant') || approvedTeamPositions[0]
+  const positionTeamObj =
+    primaryTeamPosition?.team && typeof primaryTeamPosition.team === 'object'
+      ? primaryTeamPosition.team
+      : undefined
+  const positionLeadingTeam =
+    primaryTeamPosition?.teamName?.trim() ||
+    positionTeamObj?.name?.trim() ||
+    primaryTeamPosition?.teamKey?.trim() ||
+    undefined
+
+  const leadingTeamObj = worker.leadingTeam
+  const legacyLeadingTeam = (
+    typeof leadingTeamObj === 'string' ? leadingTeamObj : leadingTeamObj?.name
+  )?.trim()
+  const leadingTeam =
+    (!isGenericTeamLabel(positionLeadingTeam) ? positionLeadingTeam : undefined) ||
+    (!isGenericTeamLabel(legacyLeadingTeam) ? legacyLeadingTeam : undefined)
+
+  const teamObj = worker.team
+  const explicitTeam = (typeof teamObj === 'string' ? teamObj : teamObj?.name)?.trim()
+  const specificExplicitTeam =
+    explicitTeam && !isGenericTeamLabel(explicitTeam) ? explicitTeam : undefined
+  const team = specificExplicitTeam || leadingTeam || explicitTeam || 'Exco'
+
+  const rawTeams = Array.isArray(worker.teams) ? worker.teams : []
+  const teams = rawTeams
+    .map((t) => (typeof t === 'string' ? t : (t as { name?: string } | null)?.name)?.trim())
+    .filter((t): t is string => Boolean(t && t.length > 0))
+
+  return { team, teams, leadingTeam }
 }

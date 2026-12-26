@@ -323,17 +323,29 @@ export async function getNavigationAttention(
             )
           : 0,
         workers: canWorkers
-          ? (MOCK_WORKERS || []).filter(
-              (worker) =>
-                worker.status !== 'archived' &&
-                (worker.verificationStatus || 'verified') !== 'rejected' &&
-                matchesHall(worker.hall, hall) &&
-                matchesTeam(worker.team, worker.teams, team) &&
-                (worker.verificationStatus === 'pending' ||
-                  (worker.memberships || []).some(
-                    (membership) => membership.status === 'pending'
-                  ))
-            ).length
+          ? (MOCK_WORKERS || []).filter((worker) => {
+              if (
+                worker.status === 'archived' ||
+                (worker.verificationStatus || 'verified') === 'rejected' ||
+                !matchesHall(worker.hall, hall) ||
+                !matchesTeam(worker.team, worker.teams, team)
+              ) {
+                return false
+              }
+              if (team !== null && Array.isArray(worker.memberships) && worker.memberships.length > 0) {
+                return worker.memberships.some(
+                  (membership) =>
+                    membership.status === 'pending' &&
+                    matchesTeam(membership.teamName || membership.teamKey, undefined, team)
+                )
+              }
+              return (
+                worker.verificationStatus === 'pending' ||
+                (worker.memberships || []).some(
+                  (membership) => membership.status === 'pending'
+                )
+              )
+            }).length
           : 0,
         firstTimers: canFirstTimers
           ? (MOCK_FIRST_TIMERS || []).filter(
@@ -482,8 +494,10 @@ export async function fetchWorkersForAttendance(
       }))
   }
 
-  const query = `*[_type == "worker" && (
+  const query = `*[_type == "worker" && coalesce(status, "active") != "archived" && (
     $team == null ||
+    $team in memberships[coalesce(status, "verified") != "rejected"].team->name ||
+    count(memberships[coalesce(status, "verified") != "rejected" && (team->name match $team || lower(team->name) == lower($team))]) > 0 ||
     team->name == $team ||
     team == $team ||
     lower(team->name) == lower($team) ||
@@ -493,6 +507,8 @@ export async function fetchWorkersForAttendance(
     $team in teams[]->name ||
     $team in teams ||
     ($cleanTeam != null && (
+      $cleanTeam in memberships[coalesce(status, "verified") != "rejected"].team->name ||
+      count(memberships[coalesce(status, "verified") != "rejected" && (team->name match $cleanTeam || lower(team->name) == lower($cleanTeam))]) > 0 ||
       team->name match $cleanTeam ||
       team match $cleanTeam ||
       lower(team->name) == lower($cleanTeam) ||
@@ -503,8 +519,13 @@ export async function fetchWorkersForAttendance(
   ) && coalesce(verificationStatus, 'verified') != 'rejected'] | order(fullName asc) {
     _id,
     fullName,
-    "team": coalesce(team->name, team),
-    "teams": coalesce(teams[]->name, teams, [coalesce(team->name, team)]),
+    "team": coalesce(memberships[coalesce(status, "verified") != "rejected"][0].team->name, team->name, team),
+    "teams": coalesce(
+      select(count(memberships[coalesce(status, "verified") != "rejected"]) > 0 => memberships[coalesce(status, "verified") != "rejected"][].team->name),
+      teams[]->name,
+      teams,
+      [coalesce(team->name, team)]
+    ),
     hall,
     role,
     "positions": positions[]{

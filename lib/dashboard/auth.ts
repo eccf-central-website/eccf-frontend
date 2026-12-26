@@ -16,7 +16,13 @@ import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { currentUser } from '@clerk/nextjs/server'
 import { patchPrivateDocument, sanityPrivateClient } from '@/lib/sanity'
-import { deriveAccess, type WorkerAccess, type RawWorkerPosition, type RawWorkerMembership } from './access'
+import {
+  deriveAccess,
+  deriveSessionTeamFields,
+  type WorkerAccess,
+  type RawWorkerPosition,
+  type RawWorkerMembership,
+} from './access'
 import type { ECCFSession, WorkerRole } from '@/types'
 import {
   canAccessSection,
@@ -181,8 +187,12 @@ export async function getSession(): Promise<DashboardSession | null> {
         "leadingTeam": coalesce(leadingTeam->name, leadingTeam),
         "teams": coalesce(teams[]->name, teams, [coalesce(team->name, team)])[@ != null],
         positions[] {
+          _key,
           kind,
           "team": team->{ _id, name, "key": coalesce(key, slug.current) },
+          "teamId": coalesce(team._ref, team->_id),
+          "teamKey": coalesce(team->key, team->slug.current),
+          "teamName": coalesce(team->name, teamName),
           "csgbRole": csgbRole->{ _id, title, "key": coalesce(slug.current, key), canApproveExecutives },
           "hall": coalesce(hallRef->name, hall),
           "office": coalesce(office, csgbRole->title),
@@ -191,7 +201,11 @@ export async function getSession(): Promise<DashboardSession | null> {
           status
         },
         memberships[] {
+          _key,
           "team": team->{ _id, name, "key": coalesce(key, slug.current) },
+          "teamId": coalesce(team._ref, team->_id),
+          "teamKey": coalesce(team->key, team->slug.current),
+          "teamName": coalesce(team->name, teamName),
           status
         }
       }`,
@@ -243,14 +257,7 @@ export async function getSession(): Promise<DashboardSession | null> {
     role = worker.role
   }
 
-  const teamObj = worker.team
-  const team = typeof teamObj === 'string' ? teamObj : teamObj?.name || 'Exco'
-  const rawTeams = worker.teams || []
-  const teams = Array.isArray(rawTeams)
-    ? (rawTeams
-        .map((t) => (typeof t === 'string' ? t : (t as { name?: string } | null)?.name))
-        .filter((t): t is string => Boolean(t && typeof t === 'string' && t.trim().length > 0)))
-    : (team ? [team] : [])
+  const { team, teams, leadingTeam } = deriveSessionTeamFields(worker, access)
 
   if (Array.isArray(worker.teams)) {
     worker.teams = teams
@@ -261,8 +268,6 @@ export async function getSession(): Promise<DashboardSession | null> {
     access.fullName ||
     (clerkUser.firstName ? `${clerkUser.firstName} ${clerkUser.lastName || ''}`.trim() : undefined)
 
-  const leadingTeamObj = worker.leadingTeam
-  const leadingTeam = typeof leadingTeamObj === 'string' ? leadingTeamObj : leadingTeamObj?.name
   const approvedCsgbOffice = access.positions.find(
     (p) => p.status === 'approved' && p.kind === 'csgb'
   )?.office

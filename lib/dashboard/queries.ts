@@ -48,8 +48,13 @@ export const DASHBOARD_WORKERS_QUERY = `
     _id,
     fullName,
     email,
-    "team": coalesce(memberships[0].team->name, team->name, team),
-    "teams": coalesce(memberships[].team->name, teams[]->name, teams, [coalesce(team->name, team)])[@ != null],
+    "team": coalesce(memberships[0].team->name, memberships[0].teamName, team->name, team),
+    "teams": coalesce(
+      select(count(memberships) > 0 => memberships[].team->name),
+      teams[]->name,
+      teams,
+      [coalesce(team->name, team)]
+    )[@ != null],
     "hall": coalesce(hallRef->name, hall),
     "role": coalesce(
       select(
@@ -281,8 +286,10 @@ export const PEOPLE_STATS_QUERY = `{
   "firstTimersThisMonth": count(*[_type == "firstTimer" && ($hall == null || hall == $hall) && dateVisited >= $monthStart]),
   "pendingWelfare": count(*[_type == "welfareRequest" && status == "Pending"]),
   "prayerRequestsThisWeek": count(*[_type == "prayerRequest" && coalesce(dateSubmitted, _createdAt) >= $weekStart]),
-  "workers": count(*[_type == "worker" && ($hall == null || hall == $hall || lower(hall) == lower($hall)) && (
+  "workers": count(*[_type == "worker" && coalesce(status, "active") != "archived" && ($hall == null || hall == $hall || lower(hall) == lower($hall)) && (
     $team == null ||
+    $team in memberships[].team->name ||
+    count(memberships[team->name match $team || lower(team->name) == lower($team)]) > 0 ||
     team->name == $team ||
     team == $team ||
     lower(team->name) == lower($team) ||
@@ -294,6 +301,8 @@ export const PEOPLE_STATS_QUERY = `{
     count((teams[]->name)[@ match $team || lower(@) == lower($team)]) > 0 ||
     count(teams[@ match $team || lower(@) == lower($team)]) > 0 ||
     ($cleanTeam != null && (
+      $cleanTeam in memberships[].team->name ||
+      count(memberships[team->name match $cleanTeam || lower(team->name) == lower($cleanTeam)]) > 0 ||
       team->name match $cleanTeam ||
       team match $cleanTeam ||
       lower(team->name) == lower($cleanTeam) ||
@@ -522,8 +531,22 @@ export const DASHBOARD_NAV_ATTENTION_QUERY = `
         ))
       ) &&
       (
-        verificationStatus == "pending" ||
-        count(memberships[status == "pending"]) > 0
+        ($team == null && (
+          verificationStatus == "pending" ||
+          count(memberships[status == "pending"]) > 0
+        )) ||
+        ($team != null && (
+          (coalesce(count(memberships), 0) == 0 && verificationStatus == "pending") ||
+          count(memberships[status == "pending" && (
+            team->name == $team ||
+            lower(team->name) == lower($team) ||
+            team->name match $team ||
+            ($cleanTeam != null && (
+              lower(team->name) == lower($cleanTeam) ||
+              team->name match $cleanTeam
+            ))
+          )]) > 0
+        ))
       )
     ]), 0),
     "firstTimers": select($canFirstTimers => count(*[
