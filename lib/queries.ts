@@ -249,6 +249,7 @@ export const TEAMS_QUERY = `
     name,
     key,
     description,
+    category,
     meetingDay,
     meetingTime,
     meetingVenue,

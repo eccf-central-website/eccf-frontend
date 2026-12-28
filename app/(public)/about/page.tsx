@@ -10,7 +10,7 @@
  * - Fellowship History & Chronological Milestones
  * - Core Values & Three Pillars
  * - Christian Student Governing Board (CSGB) & Ministry Directors ("Our Team")
- * - Complete 14 Fellowship Operational Units (relocated from homepage)
+ * - Fellowship Operational Units driven live from Sanity `teamUnit` documents
  * - High-impact Get-Involved CTA
  */
 
@@ -39,14 +39,14 @@ export const revalidate = 0
 export const metadata: Metadata = {
   title: 'About Us | ESUI Christian Campus Fellowship: Raising Spiritual Dynamites and Academic Giants',
   description:
-    'Discover the history, spiritual vision, executive leadership (CSGB), and 14 operational teams of Edo State University Christian Campus Fellowship (ECCF).',
+    'Discover the history, spiritual vision, executive leadership (CSGB), and operational teams of Edo State University Christian Campus Fellowship (ECCF).',
 }
 
 interface RawSanityTeam {
   _id: string
   name: string
-  tag?: string
-  leadName?: string
+  key?: string
+  category?: string | null
   description: string
   meetingDay?: string
   meetingTime?: string
@@ -156,18 +156,20 @@ export default async function AboutPage({
     }),
   ])
 
-  // Map Sanity teams
-  const teams = (rawTeams || []).map((t) => ({
-    _id: t._id,
-    name: t.name,
-    role: t.leadName,
-    description: t.description,
-    imageUrl: urlForImage(t.image) || t.imageUrl,
-    tag: t.tag,
-    meetingDay: t.meetingDay,
-    meetingTime: t.meetingTime,
-    meetingVenue: t.meetingVenue,
-  }))
+  // Map Sanity teams — the published teamUnit roster is the single source of truth
+  const teams = (rawTeams || [])
+    .filter((t) => Boolean(t?.name?.trim()))
+    .map((t) => ({
+      _id: t._id,
+      name: t.name,
+      key: t.key,
+      category: t.category || null,
+      description: t.description,
+      imageUrl: urlForImage(t.image) || t.imageUrl,
+      meetingDay: t.meetingDay,
+      meetingTime: t.meetingTime,
+      meetingVenue: t.meetingVenue,
+    }))
 
   // Map Sanity excos
   const excos: ExcoMember[] = (rawExcos || []).map((e) => ({
@@ -219,7 +221,9 @@ export default async function AboutPage({
           missionCreed={aboutData?.missionCreed}
           heroImage={heroImage}
           stats={{
-            operationalTeams: aboutData?.metricOperationalTeams || '14',
+            operationalTeams:
+              aboutData?.metricOperationalTeams ||
+              (teams.length > 0 ? String(teams.length) : '14'),
             residenceHalls: aboutData?.metricResidenceHalls || '8',
             weeklyEncounters:
               aboutData?.metricWeeklyEncounters ||
