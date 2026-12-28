@@ -16,7 +16,6 @@ import {
 import type { WorkerRow, ECCFSession } from '@/types'
 import type { WorkerAccess } from '@/lib/dashboard/access'
 import type { TeamUnitOption } from '@/lib/dashboard/attendance-constants'
-import { isMediaTeam } from '@/lib/dashboard/rbac'
 import { deleteApprovedWorkerAction } from '@/app/actions/worker-actions'
 import { toastSuccess, toastError } from '@/lib/dashboard/toast'
 import { formatCount, toDateTimeAttr } from '@/lib/dashboard/format'
@@ -173,7 +172,6 @@ export default function WorkersDirectory({
   const isPresident = Boolean(access?.isPresident)
   const isAdmin = session.role === 'admin'
   const isHallRep = session.role === 'hall_rep'
-  const isMedia = isMediaTeam(session)
   const leadsTeamIds = access?.leadsTeamIds || []
   const leadsTeamKeys = access?.leadsTeamKeys || []
   const isLeadOrAssistant =
@@ -181,7 +179,7 @@ export default function WorkersDirectory({
     leadsTeamKeys.length > 0 ||
     session.role === 'team_lead'
 
-  const showTeamSelect = isPresident || isAdmin || isMedia
+  const showTeamSelect = isPresident || isAdmin
 
   // Merge configured options with any halls/teams present on live/mock records
   const availableHalls = useMemo(() => {
@@ -463,8 +461,7 @@ export default function WorkersDirectory({
             </Select>
           </div>
         ) : (
-          isLeadOrAssistant &&
-          !isMedia && (
+          isLeadOrAssistant && (
             <div className="inline-flex min-h-11 md:min-h-10 items-center gap-2 rounded-[var(--radius-control)] bg-surface-raised px-3 text-[13px] font-medium text-foreground">
               <Users
                 className="h-4 w-4 shrink-0 text-primary"

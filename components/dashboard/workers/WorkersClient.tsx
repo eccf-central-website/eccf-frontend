@@ -7,7 +7,7 @@ import { CheckCircle2, Clock, Mail, Users } from 'lucide-react'
 import type { WorkerRow, ECCFSession } from '@/types'
 import type { WorkerAccess } from '@/lib/dashboard/access'
 import type { TeamUnitOption } from '@/lib/dashboard/attendance-constants'
-import { isMediaTeam, canDeleteWorkers } from '@/lib/dashboard/rbac'
+import { canDeleteWorkers } from '@/lib/dashboard/rbac'
 import {
   verifyWorkerMembership,
   toggleExcoApproval,
@@ -91,27 +91,25 @@ export default function WorkersClient({
     leadsTeamIds.length > 0 || leadsTeamKeys.length > 0 || isTeamLead
   const isAdmin = session.role === 'admin'
   const isHallRep = session.role === 'hall_rep'
-  const isMedia = isMediaTeam(session)
 
-  const canApprove = isPresident || isAdmin || (isLeadOrAssistant && !isMedia)
+  const canApprove = isPresident || isAdmin || isLeadOrAssistant
   const canDelete = useMemo(() => canDeleteWorkers(session), [session])
 
   const targetLeaderTeam = useMemo(() => {
-    if (!isLeadOrAssistant || isMedia) return null
+    if (!isLeadOrAssistant) return null
     return (
       (session.leadingTeam || session.team || leadsTeamKeys[0] || '').trim() ||
       null
     )
   }, [
     isLeadOrAssistant,
-    isMedia,
     session.leadingTeam,
     session.team,
     leadsTeamKeys,
   ])
 
   const scopedWorkers = useMemo(() => {
-    if (isPresident || isAdmin || isMedia) return rows
+    if (isPresident || isAdmin) return rows
     if (isLeadOrAssistant) {
       return rows.filter((r) => {
         if (Array.isArray(r.memberships) && r.memberships.length > 0) {
@@ -134,7 +132,6 @@ export default function WorkersClient({
     rows,
     isPresident,
     isAdmin,
-    isMedia,
     isLeadOrAssistant,
     leadsTeamIds,
     leadsTeamKeys,
@@ -378,7 +375,7 @@ export default function WorkersClient({
     setIsEmailDialogOpen(true)
   }, [])
 
-  const scopeCaption = isPresident || isAdmin || isMedia
+  const scopeCaption = isPresident || isAdmin
     ? 'Fellowship roster'
     : isHallRep
       ? `${session.hall || 'Hall'} roster`

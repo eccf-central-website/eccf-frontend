@@ -743,10 +743,7 @@ export function isMediaTeam(
   )
 }
 
-/**
- * team_lead sees workers scoped to their operational team, UNLESS they are
- * the Media Team (which requires fellowship-wide worker visibility to design birthday flyers).
- */
+/** Team leads see only workers in the operational team(s) they lead. */
 export function isRegularTeamLeader(
   session?: {
     role?: WorkerRole | string
@@ -787,9 +784,9 @@ export function isTeamScoped(
     leadingTeam?: string
   } | null
 ): boolean {
-  if (role !== 'team_lead') return false
-  if (session && isMediaTeam(session)) return false
-  return true
+  void session
+  // Every team lead — including Media — is scoped to the team they lead.
+  return role === 'team_lead'
 }
 
 /**
