@@ -30,6 +30,12 @@ import {
   toDateTimeAttr,
 } from '@/lib/dashboard/format'
 import { cn } from '@/lib/utils'
+import {
+  buildLeaderTeamScope,
+  hasPendingMembershipInLeaderScope,
+  membershipInLeaderScope,
+  type LeaderTeamScope,
+} from '@/lib/dashboard/worker-team-scope'
 
 export function getWorkerInitials(name?: string): string {
   if (!name) return 'WK'
@@ -420,6 +426,8 @@ export interface WorkerVerifyConfirmDialogProps {
     decision: 'approve' | 'reject',
     reason?: string
   ) => Promise<boolean>
+  /** When set, only pending memberships for these teams are described. */
+  scope?: LeaderTeamScope | null
 }
 
 export function WorkerVerifyConfirmDialog({
@@ -427,13 +435,28 @@ export function WorkerVerifyConfirmDialog({
   onOpenChange,
   loading,
   onConfirm,
+  scope = null,
 }: WorkerVerifyConfirmDialogProps) {
   const [reason, setReason] = useState('')
   const reasonId = useId()
 
   const worker = pendingDecision?.worker ?? null
   const decision = pendingDecision?.decision ?? 'approve'
-  const teamsList = worker ? getWorkerTeams(worker).join(', ') || 'their requested team' : ''
+  const pendingTeams = worker && Array.isArray(worker.memberships)
+    ? worker.memberships
+        .filter(
+          (membership) =>
+            membership.status === 'pending' &&
+            (!scope || membershipInLeaderScope(membership, scope))
+        )
+        .map((membership) => membership.teamName || membership.teamKey)
+        .filter((name): name is string => Boolean(name))
+    : []
+  const teamsList = worker
+    ? pendingTeams.join(', ') ||
+      getWorkerTeams(worker).join(', ') ||
+      'their requested team'
+    : ''
   const isApprove = decision === 'approve'
 
   async function handleConfirm() {
@@ -467,15 +490,15 @@ export function WorkerVerifyConfirmDialog({
       description={
         worker
           ? isApprove
-            ? `Verify ${worker.fullName} as an active member for ${teamsList}.`
+            ? `Verify ${worker.fullName}'s membership for ${teamsList}.`
             : `Decline the pending membership request for ${worker.fullName} (${teamsList}).`
           : undefined
       }
       effectSummary={
         worker
           ? isApprove
-            ? `Approving marks ${worker.fullName} as Verified, adds them to active attendance rosters for ${teamsList}, and sends their fellowship welcome email if not yet dispatched.`
-            : `Declining sets ${worker.fullName}'s pending membership for ${teamsList} to Declined and keeps them off active service attendance rosters.`
+            ? `Approving marks the ${teamsList} membership as Verified, adds ${worker.fullName} to active attendance rosters for that team, and sends their fellowship welcome email if not yet dispatched.`
+            : `Declining sets the pending ${teamsList} membership to Declined and keeps ${worker.fullName} off that team's active service attendance roster.`
           : undefined
       }
       confirmLabel={isApprove ? 'Approve Worker' : 'Decline Request'}
@@ -537,6 +560,13 @@ export default function WorkerApprovals({
 
   const isTeamLead = session.role === 'team_lead' && !session.access?.isCSGB
   const isHallRep = session.role === 'hall_rep'
+  const leaderScope = useMemo(() => buildLeaderTeamScope(session), [session])
+  const canApproveReview = Boolean(
+    canApprove &&
+      reviewWorker &&
+      (!isTeamLead ||
+        hasPendingMembershipInLeaderScope(reviewWorker, leaderScope))
+  )
 
   if (pendingWorkers.length === 0) {
     return (
@@ -595,8 +625,13 @@ export default function WorkerApprovals({
           const submittedAge = safeFormatRelativeDay(submittedIso)
           const pendingTeams = Array.isArray(worker.memberships)
             ? worker.memberships
-                .filter((m) => m.status === 'pending')
-                .map((m) => m.teamName || m.teamKey)
+                .filter(
+                  (membership) =>
+                    membership.status === 'pending' &&
+                    (!isTeamLead ||
+                      membershipInLeaderScope(membership, leaderScope))
+                )
+                .map((membership) => membership.teamName || membership.teamKey)
                 .filter(Boolean)
             : []
           const teamsLabel =
@@ -680,7 +715,7 @@ export default function WorkerApprovals({
         }
         footer={
           reviewWorker ? (
-            canApprove ? (
+            canApproveReview ? (
               <div className="flex w-full flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
                 <Button
                   type="button"
@@ -760,6 +795,7 @@ export default function WorkerApprovals({
           }
           return ok
         }}
+        scope={isTeamLead ? leaderScope : null}
       />
     </div>
   )

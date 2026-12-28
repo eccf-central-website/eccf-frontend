@@ -14,6 +14,11 @@
  */
 
 import type { WorkerRole } from '@/types'
+import {
+  isMediaPositionTitle,
+  isMediaTeamKey,
+  isMediaTeamName,
+} from './worker-team-scope'
 
 export type DashboardSection =
   | 'overview'
@@ -383,14 +388,13 @@ export function isMediaLeader(
     return session.access.isMedia
   }
 
-  const team = (session.team || '').toLowerCase()
-  const leadingTeam = (session.leadingTeam || '').toLowerCase()
-  const position = (session.excoPosition || '').toLowerCase()
-
   return (
-    leadingTeam.includes('media') ||
-    position.includes('media') ||
-    team.includes('media')
+    isMediaTeamName(session.leadingTeam) ||
+    isMediaTeamName(session.team) ||
+    isMediaPositionTitle(session.excoPosition) ||
+    (session.teams || []).some(
+      (t) => typeof t === 'string' && (isMediaTeamName(t) || isMediaTeamKey(t))
+    )
   )
 }
 
@@ -729,17 +733,13 @@ export function isMediaTeam(
   } | null
 ): boolean {
   if (!session) return false
-  const team = (session.team || '').toLowerCase()
-  const position = (session.excoPosition || '').toLowerCase()
-  const leadingTeam = (session.leadingTeam || '').toLowerCase()
-  const hasMediaInTeams = session.teams?.some((t) => Boolean(t && typeof t === 'string' && t.toLowerCase().includes('media'))) ?? false
   return (
-    team.includes('media') ||
-    team.includes('publicity') ||
-    position.includes('media') ||
-    position.includes('publicity') ||
-    leadingTeam.includes('media') ||
-    hasMediaInTeams
+    isMediaTeamName(session.team) ||
+    isMediaTeamName(session.leadingTeam) ||
+    isMediaPositionTitle(session.excoPosition) ||
+    (session.teams || []).some(
+      (t) => typeof t === 'string' && (isMediaTeamName(t) || isMediaTeamKey(t))
+    )
   )
 }
 

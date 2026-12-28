@@ -16,6 +16,11 @@ import type { AttendanceRow, ECCFSession } from '@/types'
 import type { TeamUnitOption } from '@/lib/dashboard/attendance-constants'
 import type { AttendanceWorker } from '@/lib/dashboard/attendance-worker'
 import { formatCount, formatDate, formatPercent, toDateTimeAttr } from '@/lib/dashboard/format'
+import {
+  buildLeaderTeamScope,
+  matchesWorkerTeam,
+  teamNamesEqual,
+} from '@/lib/dashboard/worker-team-scope'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/dashboard/ui/button'
 import { DataToolbar, type ActiveFilterChip } from '@/components/dashboard/ui/data-toolbar'
@@ -62,15 +67,23 @@ export default function TeamMeetingAttendanceView({
 }: TeamMeetingAttendanceViewProps) {
   const teamNames = useMemo(() => teamOptions.map((option) => option.name), [teamOptions])
 
-  const effectiveTeamName = useMemo(() => {
-    if (session.role === 'team_lead') {
-      return session.leadingTeam || session.teams?.[0] || session.team
-    }
-    return session.team || 'All teams'
+  const leaderTeamNames = useMemo(() => {
+    if (session.role !== 'team_lead') return []
+    const scopeNames = buildLeaderTeamScope(session).teamNames
+    if (scopeNames.length > 0) return scopeNames
+    const fallback = session.leadingTeam || session.team
+    return fallback ? [fallback] : []
   }, [session])
 
+  const effectiveTeamName = useMemo(() => {
+    if (session.role === 'team_lead') {
+      return session.leadingTeam || leaderTeamNames[0] || session.team || ''
+    }
+    return session.team || 'All teams'
+  }, [session, leaderTeamNames])
+
   const [selectedTeamFilter, setSelectedTeamFilter] = useState<string>(
-    session.role === 'team_lead' ? effectiveTeamName : 'all'
+    session.role === 'team_lead' ? effectiveTeamName || 'all' : 'all'
   )
   const [historySearch, setHistorySearch] = useState('')
   const [activeRosterRecord, setActiveRosterRecord] = useState<AttendanceRow | null>(null)
@@ -79,19 +92,15 @@ export default function TeamMeetingAttendanceView({
     return rows.filter((r) => {
       if (r.serviceType !== 'Team Meeting') return false
       if (session.role === 'team_lead') {
-        const leadTeam = (session.leadingTeam || session.team || '').toLowerCase()
-        if (!leadTeam) return true
-        const rowTeam = (r.teamName || '').toLowerCase()
-        return rowTeam.includes(leadTeam) || leadTeam.includes(rowTeam)
+        if (leaderTeamNames.length === 0) return false
+        return leaderTeamNames.some((teamName) => teamNamesEqual(r.teamName, teamName))
       }
       if (selectedTeamFilter !== 'all') {
-        const target = selectedTeamFilter.toLowerCase()
-        const rowTeam = (r.teamName || '').toLowerCase()
-        return rowTeam.includes(target) || target.includes(rowTeam)
+        return teamNamesEqual(r.teamName, selectedTeamFilter)
       }
       return true
     })
-  }, [rows, session, selectedTeamFilter])
+  }, [rows, session.role, selectedTeamFilter, leaderTeamNames])
 
   const filteredMeetingRows = useMemo(() => {
     const q = historySearch.trim().toLowerCase()
@@ -107,22 +116,13 @@ export default function TeamMeetingAttendanceView({
   }, [teamRows, historySearch])
 
   const scopedWorkers = useMemo(() => {
-    const activeTeam = (
-      session.role === 'team_lead'
-        ? effectiveTeamName
-        : selectedTeamFilter !== 'all'
-          ? selectedTeamFilter
-          : ''
-    ).toLowerCase()
-
-    return availableWorkers.filter((w) => {
-      if (!activeTeam || activeTeam === 'all') return true
-      const workerTeams = (w.teams && w.teams.length > 0 ? w.teams : [w.team])
-        .filter(Boolean)
-        .map((t) => String(t).toLowerCase())
-      return workerTeams.some((wt) => wt.includes(activeTeam) || activeTeam.includes(wt))
-    })
-  }, [availableWorkers, session.role, effectiveTeamName, selectedTeamFilter])
+    if (session.role === 'team_lead') {
+      if (leaderTeamNames.length === 0) return []
+      return availableWorkers.filter((w) => matchesWorkerTeam(w, leaderTeamNames))
+    }
+    if (selectedTeamFilter === 'all') return availableWorkers
+    return availableWorkers.filter((w) => matchesWorkerTeam(w, selectedTeamFilter))
+  }, [availableWorkers, session.role, leaderTeamNames, selectedTeamFilter])
 
   const metrics = useMemo(() => {
     const totalMeetings = teamRows.length

@@ -24,6 +24,11 @@ import {
 } from '@/lib/sanity'
 import { authorize } from '@/lib/dashboard/auth'
 import { isUsheringTeam } from '@/lib/dashboard/rbac'
+import {
+  buildLeaderTeamScope,
+  matchesWorkerTeam,
+  teamNamesEqual,
+} from '@/lib/dashboard/worker-team-scope'
 import type { ActionResult } from '@/lib/dashboard/action-result'
 import { MOCK_ATTENDANCE } from '@/lib/dashboard/mock/data'
 import {
@@ -111,12 +116,32 @@ function isIsoDate(value: string): boolean {
   return Boolean(value) && /^\d{4}-\d{2}-\d{2}$/.test(value)
 }
 
-/** Loose team-name match: "Media" matches "Media Team" in either direction. */
-function teamMatches(recordTeam?: string, sessionTeam?: string): boolean {
-  const left = (recordTeam || '').toLowerCase().trim()
-  const right = (sessionTeam || '').toLowerCase().trim()
-  if (!left || !right) return false
-  return left === right || left.includes(right) || right.includes(left)
+/**
+ * Exact normalized team-name match: "Media" matches "Media Team" (same team
+ * with or without the " Team" suffix), but never "Drama & Creative Media Team".
+ */
+function teamMatchesAny(
+  recordTeam: string | null | undefined,
+  teamNames: string[]
+): boolean {
+  return teamNames.some((teamName) => teamNamesEqual(recordTeam, teamName))
+}
+
+interface AttendanceActionSession {
+  role: string
+  team?: string
+  leadingTeam?: string
+  access?: {
+    leadsTeamIds?: string[] | null
+    leadsTeamKeys?: string[] | null
+    positions?: Array<{
+      kind?: string
+      status?: string
+      teamName?: string | null
+      teamKey?: string | null
+      team?: { name?: string | null; key?: string | null } | string | null
+    }> | null
+  } | null
 }
 
 function optionalNumber(value: number | undefined): number | undefined {
@@ -279,13 +304,22 @@ function sanitizeTeamAttendance(
   }
 }
 
+/** Operational team name(s) a team lead is authorized to manage. */
+function leaderTeamNamesFor(session: AttendanceActionSession): string[] {
+  if (session.role !== 'team_lead') return []
+  const scope = buildLeaderTeamScope(session)
+  if (scope.teamNames.length > 0) return scope.teamNames
+  const fallback = session.leadingTeam || session.team
+  return fallback ? [fallback] : []
+}
+
 /** Team leads always record for the team they lead; everyone else uses the request or their team. */
 function effectiveTeamFor(
-  session: { role: string; team?: string; leadingTeam?: string },
+  session: AttendanceActionSession,
   requestedTeam?: string
 ): string | undefined {
   if (session.role === 'team_lead') {
-    return session.leadingTeam || session.team
+    return leaderTeamNamesFor(session)[0] || session.leadingTeam || session.team
   }
   return requestedTeam || session.team
 }
@@ -303,23 +337,53 @@ async function loadAttendanceRecord(
   )
 }
 
+interface AttendeeVerificationDoc {
+  _id: string
+  hall?: string
+  team?: string | null
+  teamsDeref?: Array<string | null> | null
+  teamsRaw?: Array<unknown> | null
+  memberships?: Array<{
+    status?: string | null
+    team?: string | null
+    teamName?: string | null
+  }> | null
+}
+
+function workerVerificationTeamNames(worker: AttendeeVerificationDoc): string[] {
+  return [
+    worker.team,
+    ...(worker.teamsDeref || []),
+    ...(worker.teamsRaw || []).filter(
+      (team): team is string => typeof team === 'string'
+    ),
+    ...(worker.memberships || [])
+      .filter((membership) => (membership.status || 'verified') !== 'rejected')
+      .flatMap((membership) => [membership.team, membership.teamName]),
+  ].filter((team): team is string => Boolean(team && team.trim()))
+}
+
 async function verifyAttendees(
-  session: { role: string; team?: string },
+  session: AttendanceActionSession,
   attendeeIds: string[]
 ): Promise<
-  | { ok: true; attendees: Array<{ _id: string; hall?: string; team?: string; teams?: string[] }> }
+  | { ok: true; attendees: AttendeeVerificationDoc[] }
   | { ok: false; error: string }
 > {
   if (attendeeIds.length === 0) return { ok: true, attendees: [] }
 
-  const attendees = await sanityPrivateClient.fetch<
-    Array<{ _id: string; hall?: string; team?: string; teams?: string[] }>
-  >(
+  const attendees = await sanityPrivateClient.fetch<AttendeeVerificationDoc[]>(
     `*[_type == "worker" && _id in $ids]{
       _id,
       hall,
       "team": coalesce(team->name, team),
-      "teams": coalesce(teams[]->name, teams, [coalesce(team->name, team)])
+      "teamsDeref": teams[]->name,
+      "teamsRaw": teams,
+      "memberships": memberships[]{
+        status,
+        "team": team->name,
+        teamName
+      }
     }`,
     { ids: attendeeIds }
   )
@@ -331,15 +395,24 @@ async function verifyAttendees(
     }
   }
 
-  if (
-    session.role === 'team_lead' &&
-    attendees.some(
-      (worker) => worker.team !== session.team && !worker.teams?.includes(session.team || '')
-    )
-  ) {
-    return {
-      ok: false,
-      error: 'You can record attendance only for workers in your assigned team.',
+  if (session.role === 'team_lead') {
+    const leaderTeams = leaderTeamNamesFor(session)
+    if (leaderTeams.length === 0) {
+      return {
+        ok: false,
+        error: 'Your account is not assigned to a team. Contact an administrator.',
+      }
+    }
+    if (
+      attendees.some(
+        (worker) =>
+          !matchesWorkerTeam({ teams: workerVerificationTeamNames(worker) }, leaderTeams)
+      )
+    ) {
+      return {
+        ok: false,
+        error: 'You can record attendance only for workers in your assigned team.',
+      }
     }
   }
 
@@ -610,7 +683,10 @@ export async function updateTeamAttendanceAction(
     if (existing.serviceType !== 'Team Meeting') {
       return { ok: false, error: 'This is not a team meeting attendance record.' }
     }
-    if (auth.session.role === 'team_lead' && !teamMatches(existing.teamName, effectiveTeam)) {
+    if (
+      auth.session.role === 'team_lead' &&
+      !teamMatchesAny(existing.teamName, leaderTeamNamesFor(auth.session))
+    ) {
       return { ok: false, error: 'You can edit attendance only for your assigned team.' }
     }
 
@@ -634,7 +710,10 @@ export async function updateTeamAttendanceAction(
     if (existing.serviceType !== 'Team Meeting') {
       return { ok: false, error: 'This is not a team meeting attendance record.' }
     }
-    if (auth.session.role === 'team_lead' && !teamMatches(existing.teamName, effectiveTeam)) {
+    if (
+      auth.session.role === 'team_lead' &&
+      !teamMatchesAny(existing.teamName, leaderTeamNamesFor(auth.session))
+    ) {
       return { ok: false, error: 'You can edit attendance only for your assigned team.' }
     }
 

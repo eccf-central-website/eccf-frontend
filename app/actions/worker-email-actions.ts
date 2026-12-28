@@ -4,6 +4,11 @@ import { getSession } from '@/lib/dashboard/auth'
 import { sanityPrivateClient } from '@/lib/sanity'
 import { MOCK_WORKERS } from '@/lib/dashboard/mock/data'
 import { ROLE_LABELS } from '@/lib/dashboard/rbac'
+import {
+  matchesWorkerTeam,
+  normalizeTeamName,
+  teamNamesEqual,
+} from '@/lib/dashboard/worker-team-scope'
 import type { ActionResult } from '@/lib/dashboard/action-result'
 import { resolveResendFrom } from '@/lib/email/from'
 import {
@@ -49,18 +54,23 @@ function isMockMode(): boolean {
   )
 }
 
-function normalizeTeam(t?: string | null): string {
-  return (t || '').toLowerCase().trim().replace(/\s+team$/, '')
-}
+const LIVE_TEAM_PROJECTION = `
+  "team": coalesce(
+    memberships[coalesce(status, "verified") != "rejected"][0].team->name,
+    memberships[coalesce(status, "verified") != "rejected"][0].teamName,
+    team->name,
+    team
+  ),
+  "teams": coalesce(
+    select(count(memberships[coalesce(status, "verified") != "rejected"]) > 0 =>
+      memberships[coalesce(status, "verified") != "rejected"][]{ "name": coalesce(team->name, teamName) }.name
+    ),
+    teams[]->name,
+    teams,
+    [coalesce(team->name, team)]
+  )[@ != null]`
 
-function workerMatchesTeam(w: { team?: string; teams?: string[] }, targetTeam: string): boolean {
-  const normTarget = normalizeTeam(targetTeam)
-  if (normalizeTeam(w.team) === normTarget) return true
-  if (w.teams && Array.isArray(w.teams)) {
-    return w.teams.some((team) => normalizeTeam(team) === normTarget)
-  }
-  return false
-}
+const LIVE_ACTIVE_EMAIL_FILTER = `_type == "worker" && defined(email) && email != "" && !(email match "*@placeholder.eccf.org")`
 
 function toWorkerRecipient(w: (typeof MOCK_WORKERS)[number]): WorkerRecipient | null {
   if (!w.email || !w.email.trim()) return null
@@ -110,11 +120,9 @@ function validateAudiencePermission(
 
     if (!isAdmin) {
       const allowedTeams = [session.team, ...(session.teams || []), session.leadingTeam]
-        .filter(Boolean)
-        .map((t) => normalizeTeam(t))
-
-      const normTarget = normalizeTeam(targetTeam)
-      if (!allowedTeams.includes(normTarget)) {
+        .filter((t): t is string => Boolean(t))
+      const allowed = allowedTeams.some((team) => teamNamesEqual(team, targetTeam))
+      if (!allowed) {
         return {
           allowed: false,
           error: `Permission denied: You can only send emails to workers in your team (${session.team}).`,
@@ -146,12 +154,11 @@ async function resolveRecipients(
     }
 
     const liveWorkers = await sanityPrivateClient.fetch<WorkerRecipient[]>(
-      `*[_type == "worker" && defined(email) && email != "" && !(email match "*@placeholder.eccf.org")]{
+      `*[${LIVE_ACTIVE_EMAIL_FILTER}]{
         _id,
         fullName,
         email,
-        "team": coalesce(team->name, team),
-        "teams": coalesce(teams[]->name, teams, [coalesce(team->name, team)])
+        ${LIVE_TEAM_PROJECTION}
       }`
     )
 
@@ -178,7 +185,7 @@ async function resolveRecipients(
     }
 
     const liveExcos = await sanityPrivateClient.fetch<WorkerRecipient[]>(
-      `*[_type == "worker" && defined(email) && email != "" && !(email match "*@placeholder.eccf.org") && (
+      `*[${LIVE_ACTIVE_EMAIL_FILTER} && (
         role in ["admin", "team_lead", "finance", "hall_rep"] ||
         isExcoApproved == true ||
         defined(excoPosition)
@@ -188,8 +195,7 @@ async function resolveRecipients(
         email,
         role,
         excoPosition,
-        "team": coalesce(team->name, team),
-        "teams": coalesce(teams[]->name, teams, [coalesce(team->name, team)])
+        ${LIVE_TEAM_PROJECTION}
       }`
     )
 
@@ -211,9 +217,11 @@ async function resolveRecipients(
     const team = targetTeam || session.team
     const label = `${team} Members`
 
+    const cleanTeam = normalizeTeamName(team) || null
+
     if (isMock) {
       const recipients = MOCK_WORKERS.filter(
-        (w) => Boolean(w.email) && workerMatchesTeam(w, team)
+        (w) => Boolean(w.email) && matchesWorkerTeam(w, team)
       )
         .map(toWorkerRecipient)
         .filter((w): w is WorkerRecipient => w !== null)
@@ -221,26 +229,29 @@ async function resolveRecipients(
     }
 
     const liveTeamWorkers = await sanityPrivateClient.fetch<WorkerRecipient[]>(
-      `*[_type == "worker" && defined(email) && email != "" && !(email match "*@placeholder.eccf.org") && (
-        team->name == $team ||
-        team == $team ||
-        $team in teams[]->name ||
-        $team in teams ||
-        lower(team->name) == lower($team) ||
-        lower(team) == lower($team)
+      `*[${LIVE_ACTIVE_EMAIL_FILTER} && (
+        count(memberships[
+          coalesce(status, "verified") != "rejected" && (
+            lower(coalesce(team->name, teamName)) == lower($team) ||
+            ($cleanTeam != null && lower(coalesce(team->name, teamName)) == lower($cleanTeam))
+          )
+        ]) > 0 ||
+        lower(coalesce(team->name, team)) == lower($team) ||
+        ($cleanTeam != null && lower(coalesce(team->name, team)) == lower($cleanTeam)) ||
+        count(teams[lower(@) == lower($team) || ($cleanTeam != null && lower(@) == lower($cleanTeam))]) > 0 ||
+        count(teams[lower(@->name) == lower($team) || ($cleanTeam != null && lower(@->name) == lower($cleanTeam))]) > 0
       )]{
         _id,
         fullName,
         email,
-        "team": coalesce(team->name, team),
-        "teams": coalesce(teams[]->name, teams, [coalesce(team->name, team)])
+        ${LIVE_TEAM_PROJECTION}
       }`,
-      { team }
+      { team, cleanTeam }
     )
 
     if (liveTeamWorkers.length === 0 && process.env.NODE_ENV !== 'production') {
       const recipients = MOCK_WORKERS.filter(
-        (w) => Boolean(w.email) && workerMatchesTeam(w, team)
+        (w) => Boolean(w.email) && matchesWorkerTeam(w, team)
       )
         .map(toWorkerRecipient)
         .filter((w): w is WorkerRecipient => w !== null)
@@ -268,8 +279,7 @@ async function resolveRecipients(
           email,
           role,
           excoPosition,
-          "team": coalesce(team->name, team),
-          "teams": coalesce(teams[]->name, teams, [coalesce(team->name, team)])
+          ${LIVE_TEAM_PROJECTION}
         }`,
         { id: workerId }
       )
@@ -296,14 +306,9 @@ async function resolveRecipients(
     // If caller is not admin, verify worker is in caller's team
     if (session.role !== 'admin') {
       const callerTeams = [session.team, ...(session.teams || []), session.leadingTeam]
-        .filter(Boolean)
-        .map((t) => normalizeTeam(t))
+        .filter((t): t is string => Boolean(t))
 
-      const isWorkerInTeam =
-        callerTeams.includes(normalizeTeam(worker.team)) ||
-        (worker.teams && worker.teams.some((t) => callerTeams.includes(normalizeTeam(t))))
-
-      if (!isWorkerInTeam) {
+      if (!matchesWorkerTeam(worker, callerTeams)) {
         return {
           recipients: [],
           audienceLabel: '',

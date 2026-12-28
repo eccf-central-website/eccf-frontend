@@ -24,6 +24,10 @@ import {
 } from '@/lib/dashboard/attendance-constants'
 import { workerLeaderLabel, type AttendanceWorker } from '@/lib/dashboard/attendance-worker'
 import {
+  buildLeaderTeamScope,
+  matchesWorkerTeam,
+} from '@/lib/dashboard/worker-team-scope'
+import {
   recordGeneralHeadcountAction,
   recordTeamAttendanceAction,
   updateGeneralHeadcountAction,
@@ -122,12 +126,19 @@ export default function RecordAttendanceSheet({
 
   // Team roster state
   const teamNames = useMemo(() => teamOptions.map((option) => option.name), [teamOptions])
+  const leaderTeamNames = useMemo(() => {
+    if (session.role !== 'team_lead') return []
+    const scopeNames = buildLeaderTeamScope(session).teamNames
+    if (scopeNames.length > 0) return scopeNames
+    const fallback = session.leadingTeam || session.team
+    return fallback ? [fallback] : []
+  }, [session])
   const effectiveTeamName = useMemo(() => {
     if (session.role === 'team_lead') {
-      return session.leadingTeam || session.teams?.[0] || session.team
+      return session.leadingTeam || leaderTeamNames[0] || session.team || ''
     }
     return session.team && session.team !== 'Exco' ? session.team : teamNames[0] || 'Choir Team'
-  }, [session, teamNames])
+  }, [session, leaderTeamNames, teamNames])
 
   const [targetTeam, setTargetTeam] = useState(effectiveTeamName)
   const [meetingTitle, setMeetingTitle] = useState('')
@@ -263,15 +274,14 @@ export default function RecordAttendanceSheet({
 
   // Workers belonging to the target team
   const filteredTeamWorkers = useMemo(() => {
-    const activeTeam = (session.role === 'team_lead' ? effectiveTeamName : targetTeam || '').toLowerCase()
-    return availableWorkers.filter((w) => {
-      if (!activeTeam || activeTeam === 'all') return true
-      const workerTeams = (w.teams && w.teams.length > 0 ? w.teams : [w.team])
-        .filter(Boolean)
-        .map((t) => String(t).toLowerCase())
-      return workerTeams.some((wt) => wt.includes(activeTeam) || activeTeam.includes(wt))
-    })
-  }, [availableWorkers, session.role, effectiveTeamName, targetTeam])
+    if (session.role === 'team_lead') {
+      if (leaderTeamNames.length === 0) return []
+      return availableWorkers.filter((w) => matchesWorkerTeam(w, leaderTeamNames))
+    }
+    const activeTeam = targetTeam || ''
+    if (!activeTeam || activeTeam === 'all') return availableWorkers
+    return availableWorkers.filter((w) => matchesWorkerTeam(w, activeTeam))
+  }, [availableWorkers, session.role, leaderTeamNames, targetTeam])
 
   const visibleWorkers = useMemo(() => {
     const q = workerSearch.trim().toLowerCase()

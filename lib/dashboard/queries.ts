@@ -14,43 +14,34 @@
 // Worker CRM
 // ---------------------------------------------------------------------------
 
-/** $hall: null for all halls; $team: null for all teams; $cleanTeam: normalized team prefix/keyword */
+/**
+ * $hall: null for all halls; $team: null for all teams; $cleanTeam: normalized
+ * team name without the optional " Team" suffix.
+ *
+ * Team matching is exact (case-insensitive) against full team names and the
+ * cleaned name only — never GROQ `match`, which tokenizes and would make
+ * "Media Team" match "Drama & Creative Media Team".
+ */
 export const DASHBOARD_WORKERS_QUERY = `
   *[_type == "worker" && coalesce(status, "active") != "archived" && (
     $hall == null || hall == $hall || lower(hall) == lower($hall)
   ) && (
     $team == null ||
-    $team in memberships[].team->name ||
-    count(memberships[team->name match $team || lower(team->name) == lower($team)]) > 0 ||
-    team->name == $team ||
-    team == $team ||
-    lower(team->name) == lower($team) ||
-    lower(team) == lower($team) ||
-    team->name match $team ||
-    team match $team ||
-    $team in teams[]->name ||
-    $team in teams ||
-    count((teams[]->name)[@ match $team || lower(@) == lower($team)]) > 0 ||
-    count(teams[@ match $team || lower(@) == lower($team)]) > 0 ||
-    ($cleanTeam != null && (
-      $cleanTeam in memberships[].team->name ||
-      count(memberships[team->name match $cleanTeam || lower(team->name) == lower($cleanTeam)]) > 0 ||
-      team->name match $cleanTeam ||
-      team match $cleanTeam ||
-      lower(team->name) == lower($cleanTeam) ||
-      lower(team) == lower($cleanTeam) ||
-      $cleanTeam in teams[]->name ||
-      $cleanTeam in teams ||
-      count((teams[]->name)[@ match $cleanTeam || lower(@) == lower($cleanTeam)]) > 0 ||
-      count(teams[@ match $cleanTeam || lower(@) == lower($cleanTeam)]) > 0
-    ))
+    count(memberships[
+      lower(coalesce(team->name, teamName)) == lower($team) ||
+      ($cleanTeam != null && lower(coalesce(team->name, teamName)) == lower($cleanTeam))
+    ]) > 0 ||
+    lower(coalesce(team->name, team)) == lower($team) ||
+    ($cleanTeam != null && lower(coalesce(team->name, team)) == lower($cleanTeam)) ||
+    count(teams[lower(@) == lower($team) || ($cleanTeam != null && lower(@) == lower($cleanTeam))]) > 0 ||
+    count(teams[lower(@->name) == lower($team) || ($cleanTeam != null && lower(@->name) == lower($cleanTeam))]) > 0
   )] | order(fullName asc) {
     _id,
     fullName,
     email,
     "team": coalesce(memberships[0].team->name, memberships[0].teamName, team->name, team),
     "teams": coalesce(
-      select(count(memberships) > 0 => memberships[].team->name),
+      select(count(memberships) > 0 => memberships[]{ "name": coalesce(team->name, teamName) }.name),
       teams[]->name,
       teams,
       [coalesce(team->name, team)]
@@ -115,7 +106,7 @@ export const DASHBOARD_WORKERS_QUERY = `
       status,
       "teamId": coalesce(team._ref, team->_id),
       "teamKey": coalesce(team->key, team->slug.current),
-      "teamName": team->name,
+      "teamName": coalesce(team->name, teamName),
       decidedBy,
       decidedById,
       decidedByRole,
@@ -171,7 +162,11 @@ export const WORKER_HALL_BY_ID_QUERY = `
 // ---------------------------------------------------------------------------
 
 export const DASHBOARD_ATTENDANCE_QUERY = `
-  *[_type == "attendanceLedger" && ($team == null || team->name == $team || team == $team)] | order(date desc) {
+  *[_type == "attendanceLedger" && (
+    $team == null ||
+    lower(coalesce(team->name, team)) == lower($team) ||
+    ($cleanTeam != null && lower(coalesce(team->name, team)) == lower($cleanTeam))
+  )] | order(date desc) {
     _id,
     date,
     serviceType,
@@ -288,45 +283,19 @@ export const PEOPLE_STATS_QUERY = `{
   "prayerRequestsThisWeek": count(*[_type == "prayerRequest" && coalesce(dateSubmitted, _createdAt) >= $weekStart]),
   "workers": count(*[_type == "worker" && coalesce(status, "active") != "archived" && ($hall == null || hall == $hall || lower(hall) == lower($hall)) && (
     $team == null ||
-    $team in memberships[].team->name ||
-    count(memberships[team->name match $team || lower(team->name) == lower($team)]) > 0 ||
-    team->name == $team ||
-    team == $team ||
-    lower(team->name) == lower($team) ||
-    lower(team) == lower($team) ||
-    team->name match $team ||
-    team match $team ||
-    $team in teams[]->name ||
-    $team in teams ||
-    count((teams[]->name)[@ match $team || lower(@) == lower($team)]) > 0 ||
-    count(teams[@ match $team || lower(@) == lower($team)]) > 0 ||
-    ($cleanTeam != null && (
-      $cleanTeam in memberships[].team->name ||
-      count(memberships[team->name match $cleanTeam || lower(team->name) == lower($cleanTeam)]) > 0 ||
-      team->name match $cleanTeam ||
-      team match $cleanTeam ||
-      lower(team->name) == lower($cleanTeam) ||
-      lower(team) == lower($cleanTeam) ||
-      $cleanTeam in teams[]->name ||
-      $cleanTeam in teams ||
-      count((teams[]->name)[@ match $cleanTeam || lower(@) == lower($cleanTeam)]) > 0 ||
-      count(teams[@ match $cleanTeam || lower(@) == lower($cleanTeam)]) > 0
-    ))
+    count(memberships[
+      lower(coalesce(team->name, teamName)) == lower($team) ||
+      ($cleanTeam != null && lower(coalesce(team->name, teamName)) == lower($cleanTeam))
+    ]) > 0 ||
+    lower(coalesce(team->name, team)) == lower($team) ||
+    ($cleanTeam != null && lower(coalesce(team->name, team)) == lower($cleanTeam)) ||
+    count(teams[lower(@) == lower($team) || ($cleanTeam != null && lower(@) == lower($cleanTeam))]) > 0 ||
+    count(teams[lower(@->name) == lower($team) || ($cleanTeam != null && lower(@->name) == lower($cleanTeam))]) > 0
   )]),
   "lastService": *[_type == "attendanceLedger" && (
     $team == null ||
-    team->name == $team ||
-    team == $team ||
-    lower(team->name) == lower($team) ||
-    lower(team) == lower($team) ||
-    team->name match $team ||
-    team match $team ||
-    ($cleanTeam != null && (
-      team->name match $cleanTeam ||
-      team match $cleanTeam ||
-      lower(team->name) == lower($cleanTeam) ||
-      lower(team) == lower($cleanTeam)
-    ))
+    lower(coalesce(team->name, team)) == lower($team) ||
+    ($cleanTeam != null && lower(coalesce(team->name, team)) == lower($cleanTeam))
   )] | order(date desc)[0] { date, serviceType, meetingTitle, totalCount }
 }`
 
@@ -505,30 +474,14 @@ export const DASHBOARD_NAV_ATTENTION_QUERY = `
       ($hall == null || hall == $hall || lower(hall) == lower($hall)) &&
       (
         $team == null ||
-        $team in memberships[].team->name ||
-        count(memberships[team->name match $team || lower(team->name) == lower($team)]) > 0 ||
-        team->name == $team ||
-        team == $team ||
-        lower(team->name) == lower($team) ||
-        lower(team) == lower($team) ||
-        team->name match $team ||
-        team match $team ||
-        $team in teams[]->name ||
-        $team in teams ||
-        count((teams[]->name)[@ match $team || lower(@) == lower($team)]) > 0 ||
-        count(teams[@ match $team || lower(@) == lower($team)]) > 0 ||
-        ($cleanTeam != null && (
-          $cleanTeam in memberships[].team->name ||
-          count(memberships[team->name match $cleanTeam || lower(team->name) == lower($cleanTeam)]) > 0 ||
-          team->name match $cleanTeam ||
-          team match $cleanTeam ||
-          lower(team->name) == lower($cleanTeam) ||
-          lower(team) == lower($cleanTeam) ||
-          $cleanTeam in teams[]->name ||
-          $cleanTeam in teams ||
-          count((teams[]->name)[@ match $cleanTeam || lower(@) == lower($cleanTeam)]) > 0 ||
-          count(teams[@ match $cleanTeam || lower(@) == lower($cleanTeam)]) > 0
-        ))
+        count(memberships[
+          lower(coalesce(team->name, teamName)) == lower($team) ||
+          ($cleanTeam != null && lower(coalesce(team->name, teamName)) == lower($cleanTeam))
+        ]) > 0 ||
+        lower(coalesce(team->name, team)) == lower($team) ||
+        ($cleanTeam != null && lower(coalesce(team->name, team)) == lower($cleanTeam)) ||
+        count(teams[lower(@) == lower($team) || ($cleanTeam != null && lower(@) == lower($cleanTeam))]) > 0 ||
+        count(teams[lower(@->name) == lower($team) || ($cleanTeam != null && lower(@->name) == lower($cleanTeam))]) > 0
       ) &&
       (
         ($team == null && (
@@ -538,13 +491,8 @@ export const DASHBOARD_NAV_ATTENTION_QUERY = `
         ($team != null && (
           (coalesce(count(memberships), 0) == 0 && verificationStatus == "pending") ||
           count(memberships[status == "pending" && (
-            team->name == $team ||
-            lower(team->name) == lower($team) ||
-            team->name match $team ||
-            ($cleanTeam != null && (
-              lower(team->name) == lower($cleanTeam) ||
-              team->name match $cleanTeam
-            ))
+            lower(coalesce(team->name, teamName)) == lower($team) ||
+            ($cleanTeam != null && lower(coalesce(team->name, teamName)) == lower($cleanTeam))
           )]) > 0
         ))
       )

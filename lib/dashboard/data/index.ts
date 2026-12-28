@@ -84,6 +84,7 @@ import {
 } from '../mock/data'
 import { stripPII } from './pii'
 import { lagosDaysAgo, lagosMonthStart } from '../dates'
+import { matchesWorkerTeam, normalizeTeamName } from '../worker-team-scope'
 import { extractNameTokens, normalizeTokensKey } from '@/lib/executive-matching'
 
 export const DEV_MOCK_STATE_COOKIE = 'eccf-dev-mock-state'
@@ -156,6 +157,13 @@ export function teamScope(session: ECCFSession): string | null {
   return session.leadingTeam || session.team || '__no-team__'
 }
 
+/** Normalized team name parameter for GROQ exact-name fallbacks. */
+function cleanTeamName(team: string | null): string | null {
+  if (!team) return null
+  const normalized = normalizeTeamName(team)
+  return normalized || null
+}
+
 /** Boundaries follow the fellowship's calendar (Africa/Lagos), not UTC; see ../dates. */
 function monthStart(now = new Date()): string {
   return lagosMonthStart(now)
@@ -175,7 +183,7 @@ export async function getOverviewStats(session: ECCFSession): Promise<OverviewSt
   const showFinance = hasPermission(session.role, 'stats:finance')
   const hall = await hallScope(session)
   const team = teamScope(session)
-  const cleanTeam = team ? team.toLowerCase().trim().replace(/(?:\s+team)+$/i, '').trim() : null
+  const cleanTeam = cleanTeamName(team)
   const params = { monthStart: monthStart(), weekStart: weekStart(), hall, team, cleanTeam }
 
   if (dataSource() === 'mock') {
@@ -194,7 +202,7 @@ export async function getOverviewStats(session: ECCFSession): Promise<OverviewSt
     const isTeamLead = isRegularTeamLeader(session)
     const scopedAttendance = attendance.filter((a) => {
       if (team === null) return true
-      return a.teamName === team || (isTeamLead && a.serviceType === 'Team Meeting')
+      return matchesTeam(a.teamName, undefined, team)
     })
     const lastService = scopedAttendance[0] ?? (isTeamLead ? null : attendance[0])
     return {
@@ -249,21 +257,7 @@ export function matchesTeam(
     .filter((t) => Boolean(t) && t !== '__no-team__')
 
   if (targets.length === 0) return false
-
-  const allWorkerTeams = [workerTeam, ...(workerTeams || [])]
-    .flatMap((t) => (t ? t.split(',') : []))
-    .map((t) => t.trim())
-    .filter(Boolean)
-
-  return allWorkerTeams.some((wt) => {
-    const normWt = wt.toLowerCase()
-    const cleanWt = normWt.replace(/(?:\s+team)+$/i, '').trim()
-    return targets.some((target) => {
-      const normTarget = target.toLowerCase()
-      const cleanTarget = normTarget.replace(/(?:\s+team)+$/i, '').trim()
-      return normWt === normTarget || cleanWt === cleanTarget
-    })
-  })
+  return matchesWorkerTeam({ team: workerTeam, teams: workerTeams }, targets)
 }
 
 // ---------------------------------------------------------------------------
@@ -368,9 +362,7 @@ export async function getNavigationAttention(
           : 0,
       }
     } else {
-      const cleanTeam = team
-        ? team.toLowerCase().trim().replace(/(?:\s+team)+$/i, '').trim()
-        : null
+      const cleanTeam = cleanTeamName(team)
       counts = await sanityPrivateClient.fetch<NavAttentionCounts>(
         DASHBOARD_NAV_ATTENTION_QUERY,
         {
@@ -417,7 +409,7 @@ export async function getNavigationAttention(
 export async function listWorkers(session: ECCFSession): Promise<WorkerRow[]> {
   const hall = await hallScope(session)
   const team = teamScope(session)
-  const cleanTeam = team ? team.toLowerCase().trim().replace(/(?:\s+team)+$/i, '').trim() : null
+  const cleanTeam = cleanTeamName(team)
   const rawRows =
     dataSource() === 'mock'
       ? (await fromMock(MOCK_WORKERS, [])).filter(
@@ -474,8 +466,13 @@ export async function fetchWorkersForAttendance(
   session: ECCFSession,
   targetTeam?: string
 ): Promise<AttendanceWorker[]> {
-  const team = session.role === 'team_lead' ? (session.leadingTeam || session.team) : (targetTeam || null)
-  const cleanTeam = team ? team.toLowerCase().trim().replace(/(?:\s+team)+$/i, '').trim() : null
+  const team =
+    session.role === 'team_lead'
+      ? session.leadingTeam || session.team || '__no-team__'
+      : targetTeam && targetTeam !== 'all'
+        ? targetTeam
+        : null
+  const cleanTeam = cleanTeamName(team)
   if (dataSource() === 'mock') {
     const all = await fromMock(MOCK_WORKERS, [])
     return all
@@ -496,36 +493,28 @@ export async function fetchWorkersForAttendance(
 
   const query = `*[_type == "worker" && coalesce(status, "active") != "archived" && (
     $team == null ||
-    $team in memberships[coalesce(status, "verified") != "rejected"].team->name ||
-    count(memberships[coalesce(status, "verified") != "rejected" && (team->name match $team || lower(team->name) == lower($team))]) > 0 ||
-    team->name == $team ||
-    team == $team ||
-    lower(team->name) == lower($team) ||
-    lower(team) == lower($team) ||
-    team->name match $team ||
-    team match $team ||
-    $team in teams[]->name ||
-    $team in teams ||
-    ($cleanTeam != null && (
-      $cleanTeam in memberships[coalesce(status, "verified") != "rejected"].team->name ||
-      count(memberships[coalesce(status, "verified") != "rejected" && (team->name match $cleanTeam || lower(team->name) == lower($cleanTeam))]) > 0 ||
-      team->name match $cleanTeam ||
-      team match $cleanTeam ||
-      lower(team->name) == lower($cleanTeam) ||
-      lower(team) == lower($cleanTeam) ||
-      $cleanTeam in teams[]->name ||
-      $cleanTeam in teams
-    ))
+    count(memberships[
+      coalesce(status, "verified") != "rejected" && (
+        lower(coalesce(team->name, teamName)) == lower($team) ||
+        ($cleanTeam != null && lower(coalesce(team->name, teamName)) == lower($cleanTeam))
+      )
+    ]) > 0 ||
+    lower(coalesce(team->name, team)) == lower($team) ||
+    ($cleanTeam != null && lower(coalesce(team->name, team)) == lower($cleanTeam)) ||
+    count(teams[lower(@) == lower($team) || ($cleanTeam != null && lower(@) == lower($cleanTeam))]) > 0 ||
+    count(teams[lower(@->name) == lower($team) || ($cleanTeam != null && lower(@->name) == lower($cleanTeam))]) > 0
   ) && coalesce(verificationStatus, 'verified') != 'rejected'] | order(fullName asc) {
     _id,
     fullName,
-    "team": coalesce(memberships[coalesce(status, "verified") != "rejected"][0].team->name, team->name, team),
+    "team": coalesce(memberships[coalesce(status, "verified") != "rejected"][0].team->name, memberships[coalesce(status, "verified") != "rejected"][0].teamName, team->name, team),
     "teams": coalesce(
-      select(count(memberships[coalesce(status, "verified") != "rejected"]) > 0 => memberships[coalesce(status, "verified") != "rejected"][].team->name),
+      select(count(memberships[coalesce(status, "verified") != "rejected"]) > 0 =>
+        memberships[coalesce(status, "verified") != "rejected"][]{ "name": coalesce(team->name, teamName) }.name
+      ),
       teams[]->name,
       teams,
       [coalesce(team->name, team)]
-    ),
+    )[@ != null],
     hall,
     role,
     "positions": positions[]{
@@ -551,12 +540,16 @@ export async function fetchWorkersForAttendance(
 
 export async function listAttendance(session?: ECCFSession): Promise<AttendanceRow[]> {
   const team = session ? teamScope(session) : null
+  const cleanTeam = cleanTeamName(team)
   const rows =
     dataSource() === 'mock'
       ? (await fromMock(MOCK_ATTENDANCE, [])).filter(
-          (a) => team === null || a.teamName === team || a.serviceType !== 'Team Meeting'
+          (a) => team === null || matchesTeam(a.teamName, undefined, team)
         )
-      : await sanityPrivateClient.fetch<AttendanceRow[]>(DASHBOARD_ATTENDANCE_QUERY, { team })
+      : await sanityPrivateClient.fetch<AttendanceRow[]>(DASHBOARD_ATTENDANCE_QUERY, {
+          team,
+          cleanTeam,
+        })
   return stripPII(rows)
 }
 

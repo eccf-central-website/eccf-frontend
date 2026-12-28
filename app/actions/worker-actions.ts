@@ -18,7 +18,11 @@ import {
 } from '@/lib/sanity'
 import { getSession } from '@/lib/dashboard/auth'
 import { MOCK_WORKERS } from '@/lib/dashboard/mock/data'
-import { matchesTeam } from '@/lib/dashboard/data'
+import {
+  buildLeaderTeamScope,
+  membershipInLeaderScope,
+  matchesWorkerTeam,
+} from '@/lib/dashboard/worker-team-scope'
 import { getLeaderPostTitle, hasPermission } from '@/lib/dashboard/rbac'
 import { clerkClient } from '@clerk/nextjs/server'
 import type { ActionResult } from '@/lib/dashboard/action-result'
@@ -89,21 +93,22 @@ export async function verifyWorkerMembership(
     'CSGB Admin'
   const logMessage = `${actionLabel} by ${approverName} (${approverRole}) on ${today}${input.reason ? ` (${input.reason})` : ''}`
 
-  // Allowed team scopes for non-presidents
-  const allowedTeamNames = [session.leadingTeam || session.team].filter(Boolean) as string[]
-
-  // CSGB admins (including the VP Admin) see the full roster, so they may decide
-  // on any membership. Team leads remain scoped to the teams they lead.
+  // All team leads (including Media) are scoped to the operational team(s)
+  // they lead. CSGB admins and the President may decide on any membership.
+  const leaderScope = buildLeaderTeamScope(session)
+  const hasFullMembershipScope = isPresident || session.role === 'admin'
   const canDecideMembership = (membership: {
+    team?: { _ref?: string; _id?: string; name?: string; key?: string } | string
     teamId?: string
     teamKey?: string
     teamName?: string
   }) =>
-    isPresident ||
-    session.role === 'admin' ||
-    Boolean(membership.teamId && leadsTeamIds.includes(membership.teamId)) ||
-    Boolean(membership.teamKey && leadsTeamKeys.includes(membership.teamKey)) ||
-    Boolean(membership.teamName && matchesTeam(membership.teamName, [], allowedTeamNames))
+    hasFullMembershipScope || membershipInLeaderScope(membership, leaderScope)
+  const scopeLabel =
+    leaderScope.teamNames.join(', ') ||
+    session.leadingTeam ||
+    session.team ||
+    'your team'
 
   // Check data source: if mock mode, update in-memory mock workers
   const isMock =
@@ -116,37 +121,43 @@ export async function verifyWorkerMembership(
       return { ok: false, error: 'Worker record not found.' }
     }
 
-    // Role & Team scoping check: President can verify for ANY team as fallback!
-    if (!isPresident && session.role !== 'admin') {
-      const workerMemberships = Array.isArray(worker.memberships) ? worker.memberships : []
-      const hasMatchingMembership = workerMemberships.some(
-        (m) =>
-          (m.teamId && leadsTeamIds.includes(m.teamId)) ||
-          (m.teamKey && leadsTeamKeys.includes(m.teamKey)) ||
-          (m.teamName && matchesTeam(m.teamName, [], allowedTeamNames))
+    const workerMemberships = Array.isArray(worker.memberships) ? worker.memberships : []
+
+    // Role & Team scoping check: President and CSGB admins can verify any team.
+    if (!hasFullMembershipScope) {
+      const hasMatchingMembership = workerMemberships.some((m) => canDecideMembership(m))
+      const belongsToLegacyTeam = matchesWorkerTeam(
+        { team: worker.team, teams: worker.teams },
+        leaderScope.teamNames
       )
-      const belongsToLegacyTeam = matchesTeam(worker.team, worker.teams, allowedTeamNames)
 
       if (!hasMatchingMembership && !belongsToLegacyTeam) {
         return {
           ok: false,
-          error: `You can only verify workers belonging to your scoped operational team (${session.leadingTeam || session.team}).`,
+          error: `You can only verify workers belonging to your scoped operational team (${scopeLabel}).`,
         }
       }
     }
 
     // Update structured memberships if present
-    const workerMemberships = Array.isArray(worker.memberships) ? worker.memberships : []
     const updatedMembershipKeys = new Set<string>()
-    const targetedMembershipExists =
-      !input.membershipKey || workerMemberships.some((m) => m._key === input.membershipKey)
+    const targetedMembership = input.membershipKey
+      ? workerMemberships.find((m) => m._key === input.membershipKey)
+      : undefined
     const hasPendingMembership = workerMemberships.some((m) => m.status === 'pending')
     const canResolvePendingMembership = workerMemberships.some(
       (m) => m.status === 'pending' && Boolean(m._key) && canDecideMembership(m)
     )
 
-    if (!targetedMembershipExists) {
+    if (input.membershipKey && !targetedMembership) {
       return { ok: false, error: 'The selected membership could not be found on this worker.' }
+    }
+
+    if (targetedMembership && !canDecideMembership(targetedMembership)) {
+      return {
+        ok: false,
+        error: 'You can only verify memberships for the operational teams you lead.',
+      }
     }
 
     if (!input.membershipKey && hasPendingMembership && !canResolvePendingMembership) {
@@ -161,7 +172,11 @@ export async function verifyWorkerMembership(
         ? m._key === input.membershipKey
         : canDecideMembership(m)
 
-      if (matchesTarget && (m.status === 'pending' || input.membershipKey)) {
+      if (
+        matchesTarget &&
+        canDecideMembership(m) &&
+        (m.status === 'pending' || input.membershipKey)
+      ) {
         m.status = newStatus
         m.decidedBy = approverName
         m.decidedById = approverId
@@ -239,15 +254,20 @@ export async function verifyWorkerMembership(
         roomNumber,
         isExco,
         welcomeEmailSent,
-        "team": coalesce(team->name, team),
-        "teams": coalesce(teams[]->name, teams, [coalesce(team->name, team)]),
+        "team": coalesce(memberships[0].team->name, memberships[0].teamName, team->name, team),
+        "teams": coalesce(
+          select(count(memberships) > 0 => memberships[]{ "name": coalesce(team->name, teamName) }.name),
+          teams[]->name,
+          teams,
+          [coalesce(team->name, team)]
+        )[@ != null],
         verificationStatus,
         memberships[]{
           _key,
           status,
           "teamId": coalesce(team._ref, team->_id),
           "teamKey": coalesce(team->key, team->slug.current),
-          "teamName": team->name
+          "teamName": coalesce(team->name, teamName)
         }
       }`,
       { id: input.workerId }
@@ -257,37 +277,42 @@ export async function verifyWorkerMembership(
       return { ok: false, error: 'Worker document not found in Sanity.' }
     }
 
-    // RBAC Scope Check: President can verify for ANY team as fallback!
-    if (!isPresident && session.role !== 'admin') {
-      const existingMemberships = Array.isArray(existing.memberships) ? existing.memberships : []
-      const hasMatchingMembership = existingMemberships.some(
-        (m) =>
-          (m.teamId && leadsTeamIds.includes(m.teamId)) ||
-          (m.teamKey && leadsTeamKeys.includes(m.teamKey)) ||
-          (m.teamName && matchesTeam(m.teamName, [], allowedTeamNames))
+    const existingMemberships = Array.isArray(existing.memberships) ? existing.memberships : []
+
+    // RBAC Scope Check: President and CSGB admins can verify any team.
+    if (!hasFullMembershipScope) {
+      const hasMatchingMembership = existingMemberships.some((m) => canDecideMembership(m))
+      const belongsToLegacyTeam = matchesWorkerTeam(
+        { team: existing.team, teams: existing.teams },
+        leaderScope.teamNames
       )
-      const belongsToLegacyTeam = matchesTeam(existing.team, existing.teams, allowedTeamNames)
 
       if (!hasMatchingMembership && !belongsToLegacyTeam) {
         return {
           ok: false,
-          error: `Permission denied: You can only verify workers belonging to your scoped operational team (${session.leadingTeam || session.team}).`,
+          error: `Permission denied: You can only verify workers belonging to your scoped operational team (${scopeLabel}).`,
         }
       }
     }
 
-    const existingMemberships = Array.isArray(existing.memberships) ? existing.memberships : []
     const updatedMembershipKeys = new Set<string>()
-    const targetedMembershipExists =
-      !input.membershipKey ||
-      existingMemberships.some((m) => m._key === input.membershipKey)
+    const targetedMembership = input.membershipKey
+      ? existingMemberships.find((m) => m._key === input.membershipKey)
+      : undefined
     const hasPendingMembership = existingMemberships.some((m) => m.status === 'pending')
     const canResolvePendingMembership = existingMemberships.some(
       (m) => m.status === 'pending' && Boolean(m._key) && canDecideMembership(m)
     )
 
-    if (!targetedMembershipExists) {
+    if (input.membershipKey && !targetedMembership) {
       return { ok: false, error: 'The selected membership could not be found on this worker.' }
+    }
+
+    if (targetedMembership && !canDecideMembership(targetedMembership)) {
+      return {
+        ok: false,
+        error: 'You can only verify memberships for the operational teams you lead.',
+      }
     }
 
     // Never report success when the actor's scope matched nothing: the old code
@@ -312,7 +337,11 @@ export async function verifyWorkerMembership(
         ? m._key === input.membershipKey
         : canDecideMembership(m)
 
-      if (matchesTarget && (m.status === 'pending' || input.membershipKey)) {
+      if (
+        matchesTarget &&
+        canDecideMembership(m) &&
+        (m.status === 'pending' || input.membershipKey)
+      ) {
         updatedMembershipKeys.add(m._key)
         patch = patch.set({
           [`memberships[_key=="${m._key}"].status`]: newStatus,

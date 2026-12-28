@@ -19,6 +19,11 @@ import type { TeamUnitOption } from '@/lib/dashboard/attendance-constants'
 import { deleteApprovedWorkerAction } from '@/app/actions/worker-actions'
 import { toastSuccess, toastError } from '@/lib/dashboard/toast'
 import { formatCount, toDateTimeAttr } from '@/lib/dashboard/format'
+import {
+  buildLeaderTeamScope,
+  hasPendingMembershipInLeaderScope,
+  matchesWorkerTeam,
+} from '@/lib/dashboard/worker-team-scope'
 import { Button } from '@/components/dashboard/ui/button'
 import { Input } from '@/components/dashboard/ui/input'
 import { Label } from '@/components/dashboard/ui/label'
@@ -62,39 +67,7 @@ import {
 
 export type WorkerStatusFilter = 'all' | 'pending' | 'verified' | 'rejected'
 
-function normalizeTeam(t?: string | null): string {
-  if (!t) return ''
-  return t
-    .toLowerCase()
-    .trim()
-    .replace(/(?:\s+team)+$/i, '')
-    .trim()
-}
-
-export function matchesWorkerTeam(
-  worker: { team?: string; teams?: string[] },
-  targetTeamOrTeams: string | string[] | null | undefined
-): boolean {
-  if (!targetTeamOrTeams || targetTeamOrTeams === 'all') return true
-  const targets = (
-    Array.isArray(targetTeamOrTeams) ? targetTeamOrTeams : [targetTeamOrTeams]
-  )
-    .flatMap((t) => (t ? t.split(',') : []))
-    .map(normalizeTeam)
-    .filter(Boolean)
-
-  if (targets.length === 0) return true
-
-  const workerTeams = [worker.team, ...(worker.teams || [])]
-    .filter((t): t is string => Boolean(t && typeof t === 'string'))
-    .flatMap((t) => (t ? t.split(',') : []))
-    .map(normalizeTeam)
-    .filter(Boolean)
-
-  return workerTeams.some((wt) =>
-    targets.some((tgt) => wt === tgt || wt.includes(tgt) || tgt.includes(wt))
-  )
-}
+export { matchesWorkerTeam }
 
 export interface WorkersDirectoryProps {
   scopedWorkers: WorkerRow[]
@@ -178,6 +151,14 @@ export default function WorkersDirectory({
     leadsTeamIds.length > 0 ||
     leadsTeamKeys.length > 0 ||
     session.role === 'team_lead'
+  const leaderScope = useMemo(() => buildLeaderTeamScope(session), [session])
+  const canDecideForSession = (worker: WorkerRow) =>
+    canApprove &&
+    isWorkerPending(worker) &&
+    (isPresident ||
+      isAdmin ||
+      !isLeadOrAssistant ||
+      hasPendingMembershipInLeaderScope(worker, leaderScope))
 
   const showTeamSelect = isPresident || isAdmin
 
@@ -854,7 +835,7 @@ export default function WorkersDirectory({
         footer={
           activeWorkerDetail ? (
             <div className="flex w-full flex-col gap-2">
-              {canApprove && isWorkerPending(activeWorkerDetail) && (
+              {canDecideForSession(activeWorkerDetail) && (
                 <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                   <Button
                     type="button"
@@ -992,6 +973,9 @@ export default function WorkersDirectory({
           processingId === verifyDecision?.worker._id
         }
         onConfirm={onVerify}
+        scope={
+          isPresident || isAdmin || !isLeadOrAssistant ? null : leaderScope
+        }
       />
 
       {/* Offboarding / Delete Confirmation Dialog */}

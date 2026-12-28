@@ -21,8 +21,14 @@ import { Button } from '@/components/dashboard/ui/button'
 import { cn } from '@/lib/utils'
 import ExecutiveCsvImportDialog from './ExecutiveCsvImportDialog'
 import SendWorkerEmailDialog from './SendWorkerEmailDialog'
-import WorkersDirectory, {
+import {
+  buildLeaderTeamScope,
+  hasPendingMembershipInLeaderScope,
+  hasVerifiedMembershipInLeaderScope,
+  membershipInLeaderScope,
   matchesWorkerTeam,
+} from '@/lib/dashboard/worker-team-scope'
+import WorkersDirectory, {
   type WorkerStatusFilter,
 } from './WorkersDirectory'
 import WorkerApprovals, { isWorkerPending } from './WorkerApprovals'
@@ -94,37 +100,36 @@ export default function WorkersClient({
 
   const canApprove = isPresident || isAdmin || isLeadOrAssistant
   const canDelete = useMemo(() => canDeleteWorkers(session), [session])
-
-  const targetLeaderTeam = useMemo(() => {
-    if (!isLeadOrAssistant) return null
-    return (
-      (session.leadingTeam || session.team || leadsTeamKeys[0] || '').trim() ||
-      null
-    )
-  }, [
-    isLeadOrAssistant,
-    session.leadingTeam,
-    session.team,
-    leadsTeamKeys,
-  ])
+  const leaderScope = useMemo(() => buildLeaderTeamScope(session), [session])
+  const hasFullRosterScope = isPresident || isAdmin
+  const pendingScope = hasFullRosterScope || !isLeadOrAssistant
+  const isPendingForScope = useCallback(
+    (worker: WorkerRow) =>
+      pendingScope
+        ? isWorkerPending(worker)
+        : hasPendingMembershipInLeaderScope(worker, leaderScope),
+    [pendingScope, leaderScope]
+  )
+  const isVerifiedForScope = useCallback(
+    (worker: WorkerRow) =>
+      pendingScope
+        ? (worker.verificationStatus || 'verified') === 'verified' &&
+          !isWorkerPending(worker)
+        : hasVerifiedMembershipInLeaderScope(worker, leaderScope),
+    [pendingScope, leaderScope]
+  )
 
   const scopedWorkers = useMemo(() => {
     if (isPresident || isAdmin) return rows
     if (isLeadOrAssistant) {
       return rows.filter((r) => {
         if (Array.isArray(r.memberships) && r.memberships.length > 0) {
-          const hasMatch = r.memberships.some(
-            (m) =>
-              (m.teamId && leadsTeamIds.includes(m.teamId)) ||
-              (m.teamKey && leadsTeamKeys.includes(m.teamKey)) ||
-              (targetLeaderTeam && matchesWorkerTeam(r, targetLeaderTeam))
+          const hasMatch = r.memberships.some((membership) =>
+            membershipInLeaderScope(membership, leaderScope)
           )
           if (hasMatch) return true
         }
-        if (targetLeaderTeam) {
-          return matchesWorkerTeam(r, targetLeaderTeam)
-        }
-        return false
+        return matchesWorkerTeam(r, leaderScope.teamNames)
       })
     }
     return rows
@@ -133,23 +138,16 @@ export default function WorkersClient({
     isPresident,
     isAdmin,
     isLeadOrAssistant,
-    leadsTeamIds,
-    leadsTeamKeys,
-    targetLeaderTeam,
+    leaderScope,
   ])
 
   const pendingWorkers = useMemo(
-    () => scopedWorkers.filter((r) => isWorkerPending(r)),
-    [scopedWorkers]
+    () => scopedWorkers.filter((r) => isPendingForScope(r)),
+    [scopedWorkers, isPendingForScope]
   )
   const verifiedWorkers = useMemo(
-    () =>
-      scopedWorkers.filter(
-        (r) =>
-          (r.verificationStatus || 'verified') === 'verified' &&
-          !isWorkerPending(r)
-      ),
-    [scopedWorkers]
+    () => scopedWorkers.filter((r) => isVerifiedForScope(r)),
+    [scopedWorkers, isVerifiedForScope]
   )
 
   const urlTabParam = searchParams.get('tab') ?? initialTab
@@ -260,42 +258,69 @@ export default function WorkersClient({
         })
 
         if (res.ok) {
-          const newStatus = decision === 'approve' ? 'verified' : 'rejected'
+          const newStatus: 'verified' | 'rejected' =
+            decision === 'approve' ? 'verified' : 'rejected'
+          const nowIso = new Date().toISOString()
           const approverLabel = isPresident
             ? 'Fellowship President'
             : access?.titles?.[0] ||
               (session.role === 'admin'
                 ? 'CSGB Executive'
                 : `${session.leadingTeam || session.team} Team Lead`)
+          const approvedTeamLabel = pendingScope
+            ? worker.team || 'their team'
+            : session.leadingTeam || session.team || worker.team || 'their team'
 
           setRows((prev) =>
-            prev.map((r) =>
-              r._id === worker._id
-                ? {
-                    ...r,
-                    verificationStatus: newStatus,
-                    verifiedBy: approverLabel,
-                    verifiedAt: new Date().toISOString(),
-                    memberships: Array.isArray(r.memberships)
-                      ? r.memberships.map((m) =>
-                          m.status === 'pending'
-                            ? {
-                                ...m,
-                                status: newStatus,
-                                decidedBy: approverLabel,
-                                decidedAt: new Date().toISOString(),
-                              }
-                            : m
-                        )
-                      : r.memberships,
-                  }
-                : r
-            )
+            prev.map((r) => {
+              if (r._id !== worker._id) return r
+              const memberships = Array.isArray(r.memberships)
+                ? r.memberships.map((m) =>
+                    m.status === 'pending' &&
+                    (pendingScope || membershipInLeaderScope(m, leaderScope))
+                      ? {
+                          ...m,
+                          status: newStatus,
+                          decidedBy: approverLabel,
+                          decidedAt: nowIso,
+                        }
+                      : m
+                  )
+                : r.memberships
+              const hasMembershipRecords =
+                Array.isArray(memberships) && memberships.length > 0
+              const hasRemainingPending =
+                hasMembershipRecords &&
+                memberships.some((m) => m.status === 'pending')
+              const hasVerified =
+                hasMembershipRecords &&
+                memberships.some((m) => m.status === 'verified')
+              const nextVerificationStatus: NonNullable<
+                WorkerRow['verificationStatus']
+              > = !hasMembershipRecords
+                ? newStatus
+                : decision === 'approve'
+                  ? hasRemainingPending
+                    ? 'pending'
+                    : 'verified'
+                  : hasRemainingPending
+                    ? 'pending'
+                    : hasVerified
+                      ? 'verified'
+                      : 'rejected'
+              return {
+                ...r,
+                verificationStatus: nextVerificationStatus,
+                verifiedBy: approverLabel,
+                verifiedAt: nowIso,
+                memberships,
+              }
+            })
           )
 
           toastSuccess(
             decision === 'approve'
-              ? `${worker.fullName} approved as a verified member of ${worker.team || 'their team'}.`
+              ? `${worker.fullName} approved as a verified member of ${approvedTeamLabel}.`
               : `${worker.fullName} membership request declined.`
           )
           return true
@@ -310,7 +335,15 @@ export default function WorkersClient({
         setProcessingId(null)
       }
     },
-    [access?.titles, isPresident, session.leadingTeam, session.role, session.team]
+    [
+      access?.titles,
+      isPresident,
+      leaderScope,
+      pendingScope,
+      session.leadingTeam,
+      session.role,
+      session.team,
+    ]
   )
 
   const handleToggleExco = useCallback(

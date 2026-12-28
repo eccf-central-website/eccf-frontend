@@ -23,6 +23,11 @@ import { Resend } from 'resend'
 import { auth, currentUser, clerkClient } from '@clerk/nextjs/server'
 import { createPrivateDocument, patchPrivateDocument, sanityPrivateClient, sanityWriteClient } from '@/lib/sanity'
 import { FELLOWSHIP_TEAMS } from '@/lib/dashboard/attendance-constants'
+import {
+  isMediaTeamKey,
+  isMediaTeamName,
+  normalizeTeamName,
+} from '@/lib/dashboard/worker-team-scope'
 import { ACADEMIC_LEVELS } from '@/lib/department-constants'
 import { resolveResendFrom } from '@/lib/email/from'
 import { renderManagedEmail } from '@/lib/email/template-store'
@@ -1833,38 +1838,69 @@ async function resolveTeamReference(
   matched = allTeams.find((t) => t.key && t.key.toLowerCase() === requestedSlug)
   if (matched?._id) return { _type: 'reference', _ref: matched._id }
 
-  // 3. Normalized string match (stripping 'team', treating '&' and '/' as equivalents)
+  // 3. Exact normalized string match (stripping "team" and normalizing
+  // separators like "&", "/", "-"). Never use substring matching here:
+  // "Media" must not resolve to "Drama & Creative Media Team".
   const normReq = normalizeTeamComparisonString(normalized)
-  matched = allTeams.find((t) => {
-    const normName = normalizeTeamComparisonString(t.name)
-    return normName === normReq || normName.includes(normReq) || normReq.includes(normName)
-  })
+  matched = allTeams.find((t) => normalizeTeamComparisonString(t.name) === normReq)
   if (matched?._id) return { _type: 'reference', _ref: matched._id }
 
-  // 4. Known fellowship aliases
-  if (normReq.includes('ushering') || normReq.includes('protocol')) {
+  // 4. Known fellowship aliases, matched on whole tokens to avoid
+  // "Media" matching "Drama & Creative Media Team".
+  const reqTokens = normReq.split(' ').filter(Boolean)
+  const tokensFor = (t: { name: string; key?: string }) =>
+    normalizeTeamComparisonString(`${t.name} ${t.key || ''}`).split(' ').filter(Boolean)
+  const hasReqToken = (tokens: string[], token: string) => tokens.includes(token)
+
+  if (
+    isMediaTeamName(normalized) ||
+    isMediaTeamKey(requestedSlug) ||
+    isMediaTeamName(normalizeTeamName(normalized))
+  ) {
+    matched = allTeams.find(
+      (t) => isMediaTeamName(t.name) || isMediaTeamKey(t.key)
+    )
+    if (matched?._id) return { _type: 'reference', _ref: matched._id }
+  }
+
+  if (reqTokens.includes('ushering') || reqTokens.includes('protocol')) {
     matched = allTeams.find((t) => {
-      const n = t.name.toLowerCase()
-      return n.includes('ushering') || n.includes('protocol')
+      const tokens = tokensFor(t)
+      return tokens.includes('ushering') || tokens.includes('protocol')
     })
     if (matched?._id) return { _type: 'reference', _ref: matched._id }
   }
 
-  if (normReq.includes('media') || normReq.includes('technical')) {
+  if (
+    reqTokens.includes('drama') ||
+    reqTokens.includes('thespian') ||
+    (reqTokens.includes('creative') && reqTokens.includes('media'))
+  ) {
     matched = allTeams.find((t) => {
-      const n = t.name.toLowerCase()
-      return n.includes('media') || n.includes('technical')
+      const tokens = tokensFor(t)
+      return tokens.includes('drama') || tokens.includes('thespian')
     })
     if (matched?._id) return { _type: 'reference', _ref: matched._id }
   }
 
-  if (normReq.includes('drama') || normReq.includes('thespian')) {
-    matched = allTeams.find((t) => t.name.toLowerCase().includes('drama'))
+  if (reqTokens.includes('media') || reqTokens.includes('technical')) {
+    const wantsMedia = reqTokens.includes('media')
+    const wantsTechnical = reqTokens.includes('technical')
+    matched = allTeams.find((t) => {
+      if (isMediaTeamName(t.name) || isMediaTeamKey(t.key)) return wantsMedia
+      if (hasReqToken(tokensFor(t), 'technical')) return wantsTechnical
+      return false
+    })
     if (matched?._id) return { _type: 'reference', _ref: matched._id }
   }
 
-  if (normReq.includes('bible study') || normReq.includes('sunday school')) {
-    matched = allTeams.find((t) => t.name.toLowerCase().includes('bible study'))
+  if (
+    normReq.includes('bible study') ||
+    (reqTokens.includes('sunday') && reqTokens.includes('school'))
+  ) {
+    matched = allTeams.find((t) =>
+      normalizeTeamComparisonString(t.name).includes('bible study')
+    )
     if (matched?._id) return { _type: 'reference', _ref: matched._id }
   }
 

@@ -74,7 +74,7 @@ export default function AttendanceHub({
 
   const effectiveTeam =
     session.role === 'team_lead'
-      ? session.leadingTeam || session.teams?.[0] || session.team
+      ? session.leadingTeam || session.team || 'Team'
       : session.team
 
   const handleTabChange = useCallback(

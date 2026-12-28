@@ -1,5 +1,10 @@
 ﻿import 'server-only'
 import { isChaplainPrivilegeTitle } from './rbac'
+import {
+  isMediaPositionTitle,
+  isMediaTeamKey,
+  isMediaTeamName,
+} from './worker-team-scope'
 
 /**
  * Pure RBAC & Access Derivation Engine â€” lib/dashboard/access.ts
@@ -363,14 +368,19 @@ export function deriveAccess(worker: RawWorkerDoc | null | undefined): WorkerAcc
     (!hasApprovedPositions && legacyIsExcoApproved && legacyExcoPosition?.toLowerCase().includes('welfare'))
 
   const isMedia =
-    approvedPositions.some(
-      (p) =>
-        p.kind === 'team' &&
-        (p.teamKey === 'media' ||
-          p.teamKey === 'media-technical' ||
-          p.teamName?.toLowerCase().includes('media'))
-    ) ||
-    (!hasApprovedPositions && legacyIsExcoApproved && legacyExcoPosition?.toLowerCase().includes('media'))
+    approvedPositions.some((p) => {
+      if (p.kind !== 'team') return false
+      const teamObj =
+        p.team && typeof p.team === 'object' ? p.team : undefined
+      return (
+        isMediaTeamKey(p.teamKey) ||
+        isMediaTeamName(p.teamName) ||
+        isMediaTeamKey(teamObj?.key) ||
+        isMediaTeamName(teamObj?.name) ||
+        (typeof p.team === 'string' && isMediaTeamName(p.team))
+      )
+    }) ||
+    (!hasApprovedPositions && legacyIsExcoApproved && isMediaPositionTitle(legacyExcoPosition))
 
   const leadsTeamIds = Array.from(
     new Set(
