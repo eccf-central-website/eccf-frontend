@@ -34,8 +34,14 @@ export function FirstTimerForm({ hallOptions }: FirstTimerFormProps = {}) {
     const data = new FormData(e.currentTarget)
     const first = String(data.get('firstName') ?? '').trim()
     const last = String(data.get('lastName') ?? '').trim()
+    const email = String(data.get('email') ?? '').trim()
     const phone = String(data.get('phoneNumber') ?? '').trim()
-    if (first && last && phone.length >= 7) setTurnstileArmed(true)
+    const hall = String(data.get('hall') ?? '').trim()
+    const room = String(data.get('roomNumber') ?? '').trim()
+    const department = String(data.get('department') ?? '').trim()
+    if (first && last && email && phone.length >= 7 && hall && room && department) {
+      setTurnstileArmed(true)
+    }
   }
 
   async function handleSubmit(formData: FormData) {
@@ -112,6 +118,7 @@ export function FirstTimerForm({ hallOptions }: FirstTimerFormProps = {}) {
             id="email"
             name="email"
             type="email"
+            required
             className="flex h-11 sm:h-12 w-full rounded-xl border border-stone-200 bg-[#fafaf9] px-3.5 py-2 text-sm sm:text-base text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0077cc]/30 focus:border-[#0077cc] transition-all disabled:opacity-50"
             placeholder="john.doe@example.com"
           />
@@ -140,6 +147,7 @@ export function FirstTimerForm({ hallOptions }: FirstTimerFormProps = {}) {
               id="hall"
               name="hall"
               defaultValue=""
+              required
               className="flex h-11 sm:h-12 w-full rounded-xl border border-stone-200 bg-[#fafaf9] px-3.5 py-2 text-sm sm:text-base text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0077cc]/30 focus:border-[#0077cc] transition-all disabled:opacity-50"
             >
               <option value="">Select Hall / Hostel</option>
@@ -158,6 +166,7 @@ export function FirstTimerForm({ hallOptions }: FirstTimerFormProps = {}) {
               id="roomNumber"
               name="roomNumber"
               type="text"
+              required
               className="flex h-11 sm:h-12 w-full rounded-xl border border-stone-200 bg-[#fafaf9] px-3.5 py-2 text-sm sm:text-base text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0077cc]/30 focus:border-[#0077cc] transition-all disabled:opacity-50"
               placeholder="AG 01"
             />
@@ -172,6 +181,7 @@ export function FirstTimerForm({ hallOptions }: FirstTimerFormProps = {}) {
             id="department"
             name="department"
             type="text"
+            required
             className="flex h-11 sm:h-12 w-full rounded-xl border border-stone-200 bg-[#fafaf9] px-3.5 py-2 text-sm sm:text-base text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0077cc]/30 focus:border-[#0077cc] transition-all disabled:opacity-50"
             placeholder="e.g. Computer Science"
           />

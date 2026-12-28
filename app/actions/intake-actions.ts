@@ -38,6 +38,7 @@ export async function submitFirstTimer(formData: FormData) {
       rawFullName = rawFullNameInput
     }
 
+    const rawEmail = (formData.get('email') as string)?.trim()
     const rawPhone = (formData.get('phoneNumber') as string)?.trim()
     const rawHall = (formData.get('hall') as string)?.trim()
     const rawRoom = (formData.get('roomNumber') as string)?.trim()
@@ -46,6 +47,15 @@ export async function submitFirstTimer(formData: FormData) {
 
     if (!rawFullName || !rawPhone) {
       return { success: false, error: 'First Name, Last Name, and Phone Number are required.' }
+    }
+    if (!rawEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail)) {
+      return { success: false, error: 'A valid email address is required.' }
+    }
+    if (!rawHall || !rawRoom || !rawDept) {
+      return {
+        success: false,
+        error: 'Hostel/Hall, Room Number, and Department are required.',
+      }
     }
 
     const data: { _type: 'firstTimer'; [key: string]: unknown } = {
