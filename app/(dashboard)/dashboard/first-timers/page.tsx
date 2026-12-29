@@ -16,7 +16,7 @@ import TableSkeleton from '@/components/dashboard/states/TableSkeleton'
 import { PageHeader } from '@/components/dashboard/ui/page-header'
 import { Skeleton } from '@/components/dashboard/ui/skeleton'
 import { requireSection } from '@/lib/dashboard/auth'
-import { listFirstTimers } from '@/lib/dashboard/data'
+import { getOutreachFollowUpMessage, listFirstTimers } from '@/lib/dashboard/data'
 import { lagosDate } from '@/lib/dashboard/dates'
 import { formatDate } from '@/lib/dashboard/format'
 import { isHallScoped } from '@/lib/dashboard/rbac'
@@ -49,8 +49,17 @@ function FirstTimersContentSkeleton() {
 }
 
 async function FirstTimersContent({ session }: { session: ECCFSession }) {
-  const rows = await listFirstTimers(session)
-  return <FirstTimersTable rows={rows} session={session} />
+  const [rows, outreachMessage] = await Promise.all([
+    listFirstTimers(session),
+    getOutreachFollowUpMessage(),
+  ])
+  return (
+    <FirstTimersTable
+      rows={rows}
+      session={session}
+      initialOutreachMessage={outreachMessage}
+    />
+  )
 }
 
 export default async function FirstTimersPage() {

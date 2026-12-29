@@ -559,6 +559,24 @@ export function isOutreachLeader(
   )
 }
 
+/**
+ * Who may edit the shared outreach follow-up message. CSGB admins and leaders
+ * whose team/position matches Outreach, Evangelism or Follow-up.
+ */
+export function canManageOutreachMessage(
+  session?: {
+    role?: WorkerRole | string
+    team?: string | null
+    teams?: string[] | null
+    excoPosition?: string | null
+    leadingTeam?: string | null
+  } | null
+): boolean {
+  if (!session) return false
+  if (session.role === 'admin') return true
+  return isOutreachLeader(session)
+}
+
 interface PrivilegedAccessSession {
   role?: WorkerRole | string
   excoPosition?: string | null

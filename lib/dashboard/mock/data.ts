@@ -19,6 +19,7 @@ import type {
   WelfareRequestRow,
   WorkerRow,
 } from '@/types'
+import { DEFAULT_OUTREACH_FOLLOW_UP_MESSAGE } from '../outreach-message'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -142,12 +143,24 @@ const initialWorkers: WorkerRow[] = [
  */
 const globalForMock = globalThis as typeof globalThis & {
   __ECCF_MOCK_WORKERS?: WorkerRow[]
+  __ECCF_MOCK_OUTREACH_MESSAGE?: string
 }
 
 export const MOCK_WORKERS: WorkerRow[] =
   globalForMock.__ECCF_MOCK_WORKERS ?? initialWorkers
 
 globalForMock.__ECCF_MOCK_WORKERS = MOCK_WORKERS
+
+/** Shared dev fixture for the editable outreach follow-up message. */
+export function getMockOutreachMessage(): string {
+  return (
+    globalForMock.__ECCF_MOCK_OUTREACH_MESSAGE || DEFAULT_OUTREACH_FOLLOW_UP_MESSAGE
+  )
+}
+
+export function setMockOutreachMessage(message: string): void {
+  globalForMock.__ECCF_MOCK_OUTREACH_MESSAGE = message
+}
 
 /** Hall of a worker by id — mirrors WORKER_HALL_BY_ID_QUERY */
 export function mockHallForWorker(id: string): string | null {

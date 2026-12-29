@@ -21,7 +21,7 @@
 import 'server-only'
 
 import { cookies } from 'next/headers'
-import { sanityPrivateClient } from '@/lib/sanity'
+import { sanityPrivateClient, sanityWriteClient } from '@/lib/sanity'
 import { decrypt } from '@/lib/encryption'
 import type {
   Announcement,
@@ -59,6 +59,7 @@ import {
   DASHBOARD_FIRST_TIMERS_QUERY,
   DASHBOARD_MEETING_MINUTES_QUERY,
   DASHBOARD_NAV_ATTENTION_QUERY,
+  DASHBOARD_OUTREACH_SETTINGS_QUERY,
   DASHBOARD_PRAYER_REQUESTS_QUERY,
   DASHBOARD_WELFARE_LEDGER_QUERY,
   DASHBOARD_WELFARE_QUERY,
@@ -80,8 +81,11 @@ import {
   MOCK_WELFARE_LEDGER,
   MOCK_WELFARE,
   MOCK_WORKERS,
+  getMockOutreachMessage,
   mockHallForWorker,
+  setMockOutreachMessage,
 } from '../mock/data'
+import { DEFAULT_OUTREACH_FOLLOW_UP_MESSAGE } from '../outreach-message'
 import { stripPII } from './pii'
 import { lagosDaysAgo, lagosMonthStart } from '../dates'
 import { matchesWorkerTeam, normalizeTeamName } from '../worker-team-scope'
@@ -584,6 +588,51 @@ export async function listFirstTimers(session?: ECCFSession): Promise<FirstTimer
     phoneNumber: row.phoneNumber ? decrypt(row.phoneNumber) : undefined,
     roomNumber: row.roomNumber ? (decrypt(row.roomNumber) || row.roomNumber) : undefined,
   }))
+}
+
+/** Shared WhatsApp follow-up template, falling back to the current default. */
+export async function getOutreachFollowUpMessage(): Promise<string> {
+  if (dataSource() === 'mock') {
+    return getMockOutreachMessage()
+  }
+
+  try {
+    const doc = await sanityPrivateClient.fetch<{ followUpMessage?: string } | null>(
+      DASHBOARD_OUTREACH_SETTINGS_QUERY
+    )
+    const saved = doc?.followUpMessage?.trim()
+    return saved || DEFAULT_OUTREACH_FOLLOW_UP_MESSAGE
+  } catch (err) {
+    console.error('[getOutreachFollowUpMessage] Sanity fetch error, using default:', err)
+    return DEFAULT_OUTREACH_FOLLOW_UP_MESSAGE
+  }
+}
+
+export async function saveOutreachFollowUpMessage(
+  message: string,
+  updatedBy?: string
+): Promise<string> {
+  const cleaned = message.trim()
+
+  if (dataSource() === 'mock') {
+    setMockOutreachMessage(cleaned)
+    return cleaned
+  }
+
+  await sanityWriteClient.createIfNotExists({
+    _id: 'outreachSettings',
+    _type: 'outreachSettings',
+  })
+  await sanityWriteClient
+    .patch('outreachSettings')
+    .set({
+      followUpMessage: cleaned,
+      updatedAt: new Date().toISOString(),
+      updatedBy: updatedBy || null,
+    })
+    .commit()
+
+  return cleaned
 }
 
 export async function listWelfareLedger(session?: ECCFSession): Promise<WelfareLedgerRow[]> {

@@ -229,6 +229,12 @@ export const DASHBOARD_FIRST_TIMERS_QUERY = `
   }
 `
 
+export const DASHBOARD_OUTREACH_SETTINGS_QUERY = `
+  *[_type == "outreachSettings"][0] {
+    followUpMessage
+  }
+`
+
 export const DASHBOARD_WELFARE_QUERY = `
   *[_type == "welfareRequest"] | order(dateSubmitted desc) {
     _id,

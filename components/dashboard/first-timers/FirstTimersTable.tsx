@@ -14,12 +14,24 @@ import {
   Loader2,
   MessageCircle,
   Phone,
+  RotateCcw,
+  Save,
   UserCheck,
   UserPlus,
   Users,
 } from 'lucide-react'
 import type { ECCFSession, FirstTimerRow } from '@/types'
-import { isHallScoped, isOutreachLeader } from '@/lib/dashboard/rbac'
+import {
+  canManageOutreachMessage,
+  isHallScoped,
+  isOutreachLeader,
+} from '@/lib/dashboard/rbac'
+import {
+  DEFAULT_OUTREACH_FOLLOW_UP_MESSAGE,
+  OUTREACH_MESSAGE_MAX_LENGTH,
+  OUTREACH_MESSAGE_PLACEHOLDERS,
+  renderOutreachMessage,
+} from '@/lib/dashboard/outreach-message'
 import { lagosDate, lagosMonthStart } from '@/lib/dashboard/dates'
 import {
   formatCount,
@@ -58,12 +70,16 @@ import {
 } from '@/components/dashboard/ui/tooltip'
 import EmptyState from '@/components/dashboard/states/EmptyState'
 import { toast } from 'sonner'
-import { toggleFirstTimerFollowUpAction } from '@/app/actions/first-timer-actions'
+import {
+  saveOutreachFollowUpMessageAction,
+  toggleFirstTimerFollowUpAction,
+} from '@/app/actions/first-timer-actions'
 import { cn } from '@/lib/utils'
 
 interface FirstTimersTableProps {
   rows: FirstTimerRow[]
   session: ECCFSession
+  initialOutreachMessage?: string
 }
 
 type StatusFilter = 'all' | 'pending' | 'followed_up'
@@ -98,7 +114,11 @@ function isInCurrentLagosMonth(iso: string | undefined, monthStart: string): boo
   return day >= monthStart
 }
 
-export default function FirstTimersTable({ rows, session }: FirstTimersTableProps) {
+export default function FirstTimersTable({
+  rows,
+  session,
+  initialOutreachMessage,
+}: FirstTimersTableProps) {
   const [localRows, setLocalRows] = useState<FirstTimerRow[]>(rows)
   const [searchQuery, setSearchQuery] = useState('')
   const [hallFilter, setHallFilter] = useState('all')
@@ -111,13 +131,23 @@ export default function FirstTimersTable({ rows, session }: FirstTimersTableProp
   const [isUpdatingId, setIsUpdatingId] = useState<string | null>(null)
   const [notesInput, setNotesInput] = useState('')
   const [isSavingNotes, setIsSavingNotes] = useState(false)
+  const [messageTemplate, setMessageTemplate] = useState(
+    () => initialOutreachMessage?.trim() || DEFAULT_OUTREACH_FOLLOW_UP_MESSAGE
+  )
+  const [messageDraft, setMessageDraft] = useState(
+    () => initialOutreachMessage?.trim() || DEFAULT_OUTREACH_FOLLOW_UP_MESSAGE
+  )
+  const [isMessageEditorOpen, setIsMessageEditorOpen] = useState(false)
+  const [isSavingMessage, setIsSavingMessage] = useState(false)
 
   const mobileHallId = useId()
   const mobileLevelId = useId()
   const notesFieldId = useId()
+  const messageFieldId = useId()
 
   const isHallRep = isHallScoped(session.role)
   const isOutreach = isOutreachLeader(session)
+  const canManageMessage = canManageOutreachMessage(session)
 
   useEffect(() => {
     setLocalRows(rows)
@@ -214,18 +244,67 @@ export default function FirstTimersTable({ rows, session }: FirstTimersTableProp
     }
   }
 
+  const senderIdentityForSession = isHallRep
+    ? `your ${session.hall || 'hall'} representative`
+    : 'the Outreach & Follow-up Team'
+
   const buildWhatsAppLink = (visitor: FirstTimerRow) => {
     const phone = cleanNigerianPhone(visitor.phoneNumber)
     if (!phone) return '#'
     const firstName =
       visitor.firstName?.trim() || visitor.fullName.split(' ')[0] || visitor.fullName
-    const senderIdentity = isHallRep
-      ? `your ${session.hall || 'hall'} representative`
-      : 'the Outreach & Follow-up Team'
 
-    const greeting = `Hello ${firstName}, greetings in Christ! This is ${senderIdentity} from Evangelical Christian Campus Fellowship (ECCF). We were truly delighted to connect with you during fellowship! We're checking in to see how you are settling into ${visitor.hall ? visitor.hall : 'campus'} and how your studies are going. Please let us know if there is anything you need or if you have any prayer points. God bless you richly!`
+    const greeting = renderOutreachMessage(messageTemplate, {
+      firstName,
+      hall: visitor.hall?.trim() || 'campus',
+      senderIdentity: senderIdentityForSession,
+    })
 
     return `https://wa.me/${phone}?text=${encodeURIComponent(greeting)}`
+  }
+
+  const handleSaveOutreachMessage = async () => {
+    const cleaned = messageDraft.trim()
+    if (!cleaned) {
+      toast.error('The outreach message cannot be empty.')
+      return
+    }
+
+    setIsSavingMessage(true)
+    try {
+      const res = await saveOutreachFollowUpMessageAction(cleaned)
+      if (res.ok) {
+        setMessageTemplate(res.data.message)
+        setMessageDraft(res.data.message)
+        toast.success('Outreach message saved.')
+      } else {
+        toast.error(res.error || 'Failed to save the outreach message.')
+      }
+    } catch {
+      toast.error('Failed to save the outreach message.')
+    } finally {
+      setIsSavingMessage(false)
+    }
+  }
+
+  const handleResetOutreachMessage = async () => {
+    setIsSavingMessage(true)
+    try {
+      const res = await saveOutreachFollowUpMessageAction(
+        DEFAULT_OUTREACH_FOLLOW_UP_MESSAGE
+      )
+      if (res.ok) {
+        setMessageTemplate(res.data.message)
+        setMessageDraft(res.data.message)
+        toast.success('Default outreach message restored.')
+      } else {
+        toast.error(res.error || 'Failed to restore the default message.')
+      }
+    } catch {
+      toast.error('Failed to restore the default message.')
+    } finally {
+      setIsSavingMessage(false)
+    }
   }
 
   const handleToggleFollowUp = async (
@@ -585,6 +664,120 @@ export default function FirstTimersTable({ rows, session }: FirstTimersTableProp
   return (
     <div className="space-y-6">
       <KpiStrip items={kpiItems} ariaLabel="First-timers summary" />
+
+      {canManageMessage && (
+        <section
+          aria-labelledby={`${messageFieldId}-heading`}
+          className="rounded-[var(--radius-card)] bg-card p-4 shadow-sm sm:p-5"
+        >
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0 space-y-1">
+              <h2
+                id={`${messageFieldId}-heading`}
+                className="font-sans text-base font-semibold text-foreground"
+              >
+                WhatsApp follow-up message
+              </h2>
+              <p className="text-[13px] text-muted-foreground">
+                Used for every WhatsApp greeting on this page. Placeholders:{' '}
+                {OUTREACH_MESSAGE_PLACEHOLDERS.map((placeholder, index) => (
+                  <React.Fragment key={placeholder}>
+                    {index > 0 && ', '}
+                    <code className="rounded bg-surface-raised px-1 py-0.5 text-[12px] text-foreground">
+                      {placeholder}
+                    </code>
+                  </React.Fragment>
+                ))}
+              </p>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              aria-expanded={isMessageEditorOpen}
+              aria-controls={`${messageFieldId}-panel`}
+              onClick={() => setIsMessageEditorOpen((open) => !open)}
+              className="min-h-11 md:min-h-10"
+            >
+              {isMessageEditorOpen ? 'Hide editor' : 'Edit message'}
+            </Button>
+          </div>
+
+          {isMessageEditorOpen && (
+            <div id={`${messageFieldId}-panel`} className="mt-4 space-y-3">
+              <div className="space-y-1.5">
+                <label
+                  htmlFor={messageFieldId}
+                  className="block text-[13px] font-medium text-foreground"
+                >
+                  Default message template
+                </label>
+                <textarea
+                  id={messageFieldId}
+                  rows={5}
+                  maxLength={OUTREACH_MESSAGE_MAX_LENGTH}
+                  value={messageDraft}
+                  onChange={(e) => setMessageDraft(e.target.value)}
+                  disabled={isSavingMessage}
+                  className="w-full rounded-[var(--radius-control)] border border-input bg-background px-3 py-2.5 text-base leading-relaxed text-foreground shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:cursor-not-allowed disabled:opacity-50 md:text-sm"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <p className="text-[13px] font-medium text-foreground">Preview</p>
+                <p className="whitespace-pre-wrap rounded-[var(--radius-control)] bg-surface-raised px-3 py-2.5 text-sm leading-relaxed text-muted-foreground">
+                  {renderOutreachMessage(messageDraft, {
+                    firstName: 'Miracle',
+                    hall: 'campus',
+                    senderIdentity: senderIdentityForSession,
+                  })}
+                </p>
+              </div>
+
+              <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-end">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  disabled={
+                    isSavingMessage ||
+                    messageTemplate === DEFAULT_OUTREACH_FOLLOW_UP_MESSAGE
+                  }
+                  onClick={handleResetOutreachMessage}
+                  className="min-h-11 sm:w-auto md:min-h-10"
+                >
+                  <RotateCcw className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>Reset to default</span>
+                </Button>
+                <Button
+                  type="button"
+                  disabled={
+                    isSavingMessage ||
+                    !messageDraft.trim() ||
+                    messageDraft.trim() === messageTemplate
+                  }
+                  onClick={handleSaveOutreachMessage}
+                  className="min-h-11 sm:w-auto md:min-h-10"
+                >
+                  {isSavingMessage ? (
+                    <>
+                      <Loader2
+                        className="h-4 w-4 shrink-0 animate-spin motion-reduce:animate-none"
+                        aria-hidden="true"
+                      />
+                      <span>Saving…</span>
+                    </>
+                  ) : (
+                    <>
+                      <Save className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span>Save message</span>
+                    </>
+                  )}
+                </Button>
+              </div>
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Segmented Status Tabs + Toolbar */}
       <div className="space-y-4">

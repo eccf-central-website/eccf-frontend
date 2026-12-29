@@ -11,9 +11,11 @@
 
 import { revalidatePath } from 'next/cache'
 import { patchPrivateDocument, sanityPrivateClient, privateDocumentId } from '@/lib/sanity'
-import { canAccessSection } from '@/lib/dashboard/rbac'
+import { canAccessSection, canManageOutreachMessage } from '@/lib/dashboard/rbac'
 import { getSession } from '@/lib/dashboard/auth'
+import { saveOutreachFollowUpMessage } from '@/lib/dashboard/data'
 import { MOCK_FIRST_TIMERS } from '@/lib/dashboard/mock/data'
+import { OUTREACH_MESSAGE_MAX_LENGTH } from '@/lib/dashboard/outreach-message'
 import type { ActionResult } from '@/lib/dashboard/action-result'
 
 export interface ToggleFirstTimerFollowUpInput {
@@ -120,5 +122,51 @@ export async function toggleFirstTimerFollowUpAction(
   } catch (err) {
     console.error('[toggleFirstTimerFollowUpAction] Error:', err)
     return { ok: false, error: 'Failed to update follow-up status. Please try again.' }
+  }
+}
+
+/**
+ * Save the shared outreach follow-up WhatsApp message.
+ * Allowed for outreach leaders and CSGB admins with first-timers access.
+ */
+export async function saveOutreachFollowUpMessageAction(
+  message: string
+): Promise<ActionResult<{ message: string }>> {
+  const session = await getSession()
+  if (!session) {
+    return { ok: false, error: 'Your session has expired. Please sign in again.' }
+  }
+
+  if (
+    !canAccessSection(session.role, 'firstTimers', session) ||
+    !canManageOutreachMessage(session)
+  ) {
+    return { ok: false, error: 'You do not have permission to edit the outreach message.' }
+  }
+
+  const cleaned = typeof message === 'string' ? message.trim() : ''
+  if (!cleaned) {
+    return { ok: false, error: 'The outreach message cannot be empty.' }
+  }
+  if (cleaned.length > OUTREACH_MESSAGE_MAX_LENGTH) {
+    return {
+      ok: false,
+      error: `The outreach message must be ${OUTREACH_MESSAGE_MAX_LENGTH} characters or fewer.`,
+    }
+  }
+
+  const updatedBy = session.name
+    ? `${session.name} (${session.excoPosition || session.role})`
+    : session.excoPosition || session.role
+
+  try {
+    const saved = await saveOutreachFollowUpMessage(cleaned, updatedBy)
+    revalidatePath('/dashboard', 'layout')
+    revalidatePath('/dashboard/first-timers')
+    revalidatePath('/dashboard')
+    return { ok: true, data: { message: saved } }
+  } catch (err) {
+    console.error('[saveOutreachFollowUpMessageAction] Error:', err)
+    return { ok: false, error: 'Failed to save the outreach message. Please try again.' }
   }
 }
